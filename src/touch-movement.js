@@ -1,11 +1,13 @@
 // Geometry is in game-space CSS pixels. Only step() advances timers, so the
 // behaviour is the same at different touch sampling and display rates.
 const lockTime=.45,wallHold=.08;
+const wallStart=.55,wallKeep=.30,smartHold=.10;
 
 export class TouchMovement {
   constructor(){this.clear()}
   stop(){
     this.locked=this.tapToStop=false;
+    this.wallRun=undefined;
     this.progress=this.grace=this.lastForward=0;
   }
   clear(){
@@ -47,7 +49,8 @@ export class TouchMovement {
     this.radius=this.dx=this.dy=this.strafe=this.forward=0;
     if(!this.locked)this.progress=0;
   }
-  step(dt,player,autoRun,crouch,back){
+  step(dt,player,autoRun,crouch,back,smartWall=false){
+    this.wallRun=undefined;
     if(back||player.respawning||player.mount||player.wall&&crouch){
       this.stop();
       return this.forward;
@@ -60,6 +63,22 @@ export class TouchMovement {
       if(this.locked)this.progress=1;
     }
     const forward=this.locked?1:this.forward;
+    if(smartWall){
+      // Before contact the side trace checks which wall the thumb points at.
+      // After contact use a lighter hold, but never buffer a push away.
+      const side=player.wall?this.strafe*player.wall.side:Math.abs(this.strafe);
+      if(crouch||forward<0||side<=-wallKeep){
+        this.wallRun=false;
+        this.grace=0;
+      }else if(forward>0||side>=(player.wall?wallKeep:wallStart)){
+        this.wallRun=true;
+        this.grace=smartHold;
+      }else if(player.wall&&this.grace>1e-8){
+        this.wallRun=true;
+        this.grace-=dt;
+      }else this.grace=0;
+      return forward;
+    }
     // Only bridge a brief loss of touch input on an existing wall run.
     // A release off the wall must never start a new grab or delay braking.
     if(forward>0&&!crouch){

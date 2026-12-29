@@ -271,14 +271,18 @@ export class Controls {
     const has=k=>this.keys.has(k);
     const turn=+has('ArrowRight') - +has('ArrowLeft');
     this.page.player.yaw+=turn*2.13*DT;
-    const strafe=clamp(this.strafe+(+has('KeyD')- +has('KeyA')),-1,1);
+    const lateral=+has('KeyD')- +has('KeyA');
+    const strafe=clamp(this.strafe+lateral,-1,1);
+    const ahead=has('KeyW')||has('ArrowUp');
     const back=has('KeyS')||has('ArrowDown');
     // Hold the final slide step through takeoff so slide-jump physics apply.
     const p=this.page.player;
     const crouch=this.pressed('slide')||!!this.slide||!!(this.slideJump&&p.slide);
-    const f=this.touch?this.stick.step(DT,this.page.player,this.page.settings.autoRun,crouch,back):this.forward;
+    // A keyboard on a touch-capable device still uses the desktop rules.
+    const smartWall=this.touch&&!lateral&&!ahead&&!back&&this.page.settings.touchWallMode!=='classic';
+    const f=this.touch?this.stick.step(DT,p,this.page.settings.autoRun,crouch,back,smartWall):this.forward;
     if(this.touch)this.renderLock();
-    const forward=clamp(f+(+(has('KeyW')||has('ArrowUp')) - +back),-1,1);
+    const forward=clamp(f+(+ahead- +back),-1,1);
     // If the entire sweep arrived between ticks, give a valid ground slide
     // its own step. Separate jump and crouch fingers still use normal priority.
     const slideFirst=!!(this.slideJump&&this.slide&&!p.slide&&p.ground&&forward>0&&p.speed>=tune.ground-1e-6);
@@ -286,6 +290,7 @@ export class Controls {
       jump:this.jump&&!slideFirst,hold:this.pressed('jump'),slide:this.slide,
       // A tap that starts and ends between physics samples still gets one step.
       crouch};
+    if(smartWall)data.wallRun=this.stick.wallRun;
     this.slide=false;
     this.jump=this.slideJump=slideFirst;
     return data;

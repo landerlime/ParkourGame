@@ -22,19 +22,25 @@ function touchSettings(s,supported){
     ${range('touchSensX',s.touchSensX,.25,3,.05)}
     ${range('touchSensY',s.touchSensY,.25,3,.05)}
     ${toggle('touchAccel',s.touchAccel)}
+    <label class="setting"><span>跑墙模式</span><select name="touchWallMode">
+      <option value="smart">智能跑墙</option>
+      <option value="classic" ${s.touchWallMode==='classic'?'selected':''}>经典跑墙</option>
+    </select></label>
+    <p>智能模式下，空中向墙侧推也能跑墙。经典模式需要前推摇杆。</p>
     ${toggle('autoRun',s.autoRun)}
     <p>向前推到底，等金环转满再松手。下拉或轻点摇杆停止。</p>
     ${toggle('leftJump',s.leftJump)}
     ${supported?toggle('haptics',s.haptics):''}
   </div>`;
 }
-const touchGuide=`<dl class="guide touchGuide">
+const touchGuide=mode=>`<dl class="guide touchGuide">
   <dt>左手拖动</dt><dd>移动</dd>
   <dt>右手滑动</dt><dd>转动视角</dd>
   <dt>按住跳跃再滑动</dt><dd>空中转向</dd>
   <dt>跑动时按住滑铲</dt><dd>滑行</dd>
   <dt>从滑铲划到跳跃</dt><dd>滑跳</dd>
-  <dt>贴墙前推摇杆</dt><dd>跑墙或攀爬</dd>
+  <dt>${mode==='classic'?'贴墙前推摇杆':'前推或向墙侧推'}</dt><dd>沿墙跑</dd>
+  <dt>正对墙壁前推</dt><dd>攀爬</dd>
   <dt>贴墙时点跳跃</dt><dd>蹬墙起跳</dd>
 </dl><p class="note">在游戏设置里可以调整按键位置，开启自动奔跑或左手跳跃键。</p>`;
 const guide=`<dl class="guide">
@@ -68,7 +74,7 @@ export function displayModal(page,type){
   } else if(type==='layout'){
     title='按键布局';content=layoutEditor;
   } else if(type==='help'){
-    title='操作指南';content=page.controls.touch?touchGuide:guide;
+    title='操作指南';content=page.controls.touch?touchGuide(s.touchWallMode):guide;
   } else if(type==='pause'){
     title='已暂停';
     if(chapter.stages)title=chapter.stages[p.cp].name+'　'+(p.cp+1)+' / '+chapter.stages.length;
@@ -109,7 +115,7 @@ export function displayModal(page,type){
     for(const el of $('content').querySelectorAll('input,select')){
       el.addEventListener('input',()=>{
         const out=$('out-'+el.name);
-        const value=el.type==='checkbox'?el.checked:el.type==='color'?el.value:+el.value;
+        const value=el.type==='checkbox'?el.checked:typeof s[el.name]==='string'?el.value:+el.value;
         if(out)out.textContent=format(value,out.dataset.unit);
         page.set(el.name,value);
       });

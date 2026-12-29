@@ -69,7 +69,8 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.match(html,/<title>Run Your Way<\/title>/);
   assert.match(html,/<h1[^>]*>Run Your Way<\/h1>/);
   assert.doesNotMatch(html,/天隙|失落之境|mapCaption/);
-  assert.deepEqual([...html.matchAll(/<select name="([^"]+)"/g)].map(match=>match[1]),['quality']);
+  assert.deepEqual([...html.matchAll(/<select name="([^"]+)"/g)].map(match=>match[1]),['touchWallMode','quality']);
+  assert.ok(html.includes('智能跑墙')&&html.includes('经典跑墙'));
   assert.ok(html.includes('跑墙视角回正')&&html.includes('操作指南'));
   assert.ok(html.includes('<kbd>空格</kbd></dt><dd>跳跃</dd>'));
   assert.ok(!/同墙连跑|空中保速|完美滑铲|右侧拖动转向|跑墙基础速度/.test(html));

@@ -469,8 +469,9 @@ export class Runner {
     if(past>=R)this.turnFace(w,b,-dir);
     return true;
   }
-  wallStep(forward,strafe){
-    if(this.wall&&forward>0){
+  // Touch can request a side run without adding forward motion or climbing.
+  wallStep(forward,strafe,run=forward>0){
+    if(this.wall&&run){
       const w=this.wall,fx=Math.sin(this.yaw),fz=Math.cos(this.yaw);
       const along=fx*w.tx+fz*w.tz,into=fx*w.ix+fz*w.iz;
       const turning=!this.blockGrab&&!this.buffer&&!w.body.cut&&
@@ -483,9 +484,9 @@ export class Runner {
     }
     if(this.wall&&this.buffer>0&&!this.blockGrab){this.jump();return}
     if(this.blockGrab||this.ground||this.low||this.carry>0&&this.rebound>0||this.scramble||
-       forward<=0){
+       !run){
       if(this.wall){
-        if(forward===0&&!this.blockGrab){
+        if(!run&&forward>=0&&!this.blockGrab){
           this.wall.releasedAt=this.time;
           this.detach(0);
         }else this.detach(tune.wallCancel);
@@ -495,12 +496,12 @@ export class Runner {
     if(!this.wall){
       if(this.dropWall)return;
       const face=this.findWall(strafe);
-      if(!this.groundLaunch&&this.catchClimb(face))return;
+      if(forward>0&&!this.groundLaunch&&this.catchClimb(face))return;
       if(!face)return;
       this.attach(face);
       if(this.buffer>0&&this.buffer>=tune.buffer-tune.wallBuffer-1e-8){this.jump();return}
       this.buffer=0;
-    }else if(this.catchClimb(this.wall)){
+    }else if(forward>0&&this.catchClimb(this.wall)){
       // A blocking wall ahead can stop the run. Keep the vertical clock.
       if(this.scramble.run)this.scrambleStep(forward);
       return;
@@ -1214,7 +1215,7 @@ export class Runner {
       if(!this.wall&&this.wallGrace>0&&this.buffer>0&&!this.blockGrab&&this.carry<=0){
         this.wall=this.lostWall;this.jump();this.wallGrace=0;
       }
-      this.wallStep(f,s);
+      this.wallStep(f,s,input.wallRun);
       if(!this.wall&&!this.scramble&&!this.vault)this.vy-=tune.gravity*DT;
       // Chaining has no hard speed cap. Keep each sweep smaller than the
       // capsule radius so even a very fast approach cannot skip thin rails.

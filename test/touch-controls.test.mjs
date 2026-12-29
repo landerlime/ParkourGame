@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {Controls} from '../src/input.js';
 import {viewport} from '../src/viewport.js';
 import {placePads} from '../src/touch-layout.js';
-import {selectLevel} from '../src/level.js';
-import {Runner,tune} from '../src/physics.js';
+import {selectLevel,solids} from '../src/level.js';
+import {Runner,tune,DT} from '../src/physics.js';
 
-function phone(t,rotated=false){
-  selectLevel('race');
+function phone(t,rotated=false,level='race'){
+  selectLevel(level);
   const elements={};
   for(const id of ['world','touch','jump','leftJump','slide','stick','knob','runLock']){
     const classes=new Set();
@@ -40,6 +40,143 @@ function phone(t,rotated=false){
   const push=()=>{press('world',1,110,300);move(1,110,254)};
   return {elements,controls,player,events,press,move,release,send,push};
 }
+
+function nearWall(t,side,rotated=false){
+  const device=phone(t,rotated,'city');
+  const {controls,player,press,move}=device;
+  controls.page.settings.autoRun=false;
+  Object.assign(player,{x:side>0?-12.02:11.92,y:22,z:77,ground:false,coyote:0});
+  press('world',1,110,300);
+  const steer=(x,y=0)=>move(1,110+40.1*x,300-40.1*y);
+  const step=()=>player.tick(controls.read());
+  return {...device,steer,step};
+}
+
+for(const side of [-1,1])test('smart wall run starts sideways, holds with less pressure and tolerates a 100 ms release, side '+side,t=>{
+  const {controls,player,events,steer,step,release}=nearWall(t,side,side<0);
+  steer(-side);step();
+  assert.equal(player.wall,null);
+  steer(side*.54);step();
+  assert.equal(player.wall,null);
+  steer(side*.56);step();
+  assert.equal(player.wall?.side,side);
+  steer(side*.31);
+  for(let i=0;i<25;i++)step();
+  assert.equal(player.wall?.side,side);
+  assert.equal(player.aimZ,0);
+  assert.equal(controls.stick.locked,false);
+  release(1,110,300);
+  for(let i=0;i<Math.round(.1/DT);i++){step();assert.ok(player.wall)}
+  step();
+  assert.equal(player.wall,null);
+  assert.deepEqual(events.filter(e=>e==='wall'),['wall']);
+});
+
+test('forward to side keeps the run, outward steering releases immediately even with forward input',t=>{
+  const {player,steer,step}=nearWall(t,1);
+  steer(0,1);step();
+  const contact=player.wall;
+  assert.ok(contact);
+  steer(1);
+  for(let i=0;i<24;i++)step();
+  assert.equal(player.wall,contact);
+  steer(-1,.3);step();
+  assert.equal(player.wall,null);
+  assert.equal(player.lostWall.releasedAt,player.time);
+});
+
+for(const cancel of ['back','slide','pointercancel'])test('smart wall support ends immediately on '+cancel,t=>{
+  const {player,steer,step,press,send}=nearWall(t,1);
+  steer(1);step();
+  assert.ok(player.wall);
+  if(cancel==='back')steer(1,-.5);
+  if(cancel==='slide')press('slide',2,650,335);
+  if(cancel==='pointercancel')send('pointercancel',1,150,300);
+  step();
+  assert.equal(player.wall,null);
+});
+
+test('a released sideways push cannot start a new wall run or add forward movement',t=>{
+  const {player,steer,step,release}=nearWall(t,1);
+  player.x=-14;
+  player.vz=0;player.airLimit=tune.ground;
+  steer(1);step();
+  assert.ok(!player.wall&&player.vx>0);
+  assert.equal(player.vz,0);
+  player.x=-12.02;
+  release(1,150,300);step();
+  assert.equal(player.wall,null);
+});
+
+test('sideways input and jump can chain alternating walls without a forward command',t=>{
+  const {player,controls,press,release,steer,step,events}=nearWall(t,-1);
+  Object.assign(player,{x:-3.2,y:7.6,z:152.3});
+  steer(-1);step();
+  assert.equal(player.wall?.side,-1);
+  for(const side of [1,-1,1,-1]){
+    steer(side);
+    press('jump',2,746,288);step();release(2,746,288);
+    assert.ok(player.lostWall?.kicked&&!player.wall);
+    for(let i=0;i<80&&!player.wall;i++){
+      const input=controls.read();
+      assert.equal(input.forward,0);
+      player.tick(input);
+    }
+    assert.equal(player.wall?.side,side);
+  }
+  assert.equal(events.filter(e=>e==='wall').length,5);
+  assert.equal(events.filter(e=>e==='kick').length,4);
+});
+
+test('a sideways push on a bevel follows the camera along the real face',t=>{
+  const {player,controls,press,move}=phone(t);
+  const body=solids.find(b=>b.id==='turn-cut');
+  const {ix,iz}=body.cut;
+  for(const side of [-1,1]){
+    player.newRun();controls.clear();
+    const tx=-iz*side,tz=ix*side,yaw=Math.atan2(tx,tz);
+    Object.assign(player,{x:body.x-.32*ix,z:body.z-.32*iz,y:6,yaw,lastYaw:yaw,coyote:0,
+      ground:false,vx:tx*tune.ground,vz:tz*tune.ground});
+    press('world',1,110,300);move(1,110+side*42,300);
+    player.tick(controls.read());
+    assert.equal(player.wall?.body,body);
+    assert.equal(player.wall.side,side);
+    assert.ok(player.vx*tx+player.vz*tz>0);
+  }
+});
+
+test('sideways touch never substitutes for forward input on a front climb',t=>{
+  const {player,steer,step}=nearWall(t,1);
+  player.yaw=Math.PI/2;
+  steer(1);step();
+  assert.equal(player.action,'air');
+  steer(0,1);step();
+  assert.equal(player.action,'climb');
+});
+
+test('classic mode requires forward and keeps its original release window',t=>{
+  const {controls,player,steer,step}=nearWall(t,1);
+  controls.page.settings.touchWallMode='classic';
+  steer(1);step();
+  assert.equal(player.wall,null);
+  steer(1,.3);step();
+  assert.ok(player.wall);
+  steer(1);
+  for(let i=0;i<10;i++){step();assert.ok(player.wall)}
+  step();
+  assert.equal(player.wall,null);
+});
+
+test('smart mode cannot turn keyboard strafing into a wall run on a touch device',t=>{
+  const {controls,player,release,step}=nearWall(t,1);
+  release(1,110,300);
+  controls.keys.add('KeyD');step();
+  assert.equal(player.wall,null);
+  controls.keys.add('KeyW');step();
+  assert.ok(player.wall);
+  controls.keys.delete('KeyW');step();
+  assert.equal(player.wall,null);
+});
 
 for(const rotated of [false,true])test('one thumb can slide, sweep to jump, then look without turning during the sweep '+(rotated?'(rotated)':'(native)'),t=>{
   const {player,controls,events,press,move,release,push,elements}=phone(t,rotated);

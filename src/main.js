@@ -30,7 +30,7 @@ const storage={
   save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
-  touchSensX:1,touchSensY:.75,touchAccel:true,autoRun:false,leftJump:false,haptics:false,
+  touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
   crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,speedBlur:true,
   quality:matchMedia('(pointer: coarse)').matches?0:1,volume:.7,music:.45,muted:false,limbs:true,ghost:false,invert:false};
 const settings={...defaults};
