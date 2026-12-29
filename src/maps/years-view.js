@@ -1,0 +1,11 @@
+import leaves from '../../assets/summer-leaves.webp';
+import grassScan from '../../assets/nap-field.webp';
+import cementScan from '../../assets/nap-wall.webp';
+import patinaScan from '../../assets/nap-weather.webp';
+import sun from '../sun.glsl';
+import stone from './years.glsl';
+export {default as sky} from './years-sky.glsl';
+export const scans={grassScan,cementScan,patinaScan};
+export const foliage=leaves;
+export const surface=sun+stone;
+export const defines={YEARS:1};

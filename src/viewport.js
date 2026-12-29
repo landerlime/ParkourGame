@@ -1,0 +1,53 @@
+// The game can stay landscape inside a portrait WebView, including when
+// orientation lock or an embedded player prevents the OS from rotating.
+export const viewport={
+  sideways:false,
+  get width(){return this.sideways?innerHeight:innerWidth},
+  get height(){return this.sideways?innerWidth:innerHeight},
+  point({clientX,clientY}){
+    // Inverse of the clockwise quarter turn around the screen's top right.
+    return this.sideways?{x:clientY,y:this.height-clientX}:{x:clientX,y:clientY};
+  }
+};
+
+// A CSS transform rotates the game, but the browser still evaluates media
+// queries, viewport units and safe areas against the physical portrait screen.
+export function sidewaysStyle(css){
+  const edge={T:'R',R:'B',B:'L',L:'T'};
+  return css
+    .replace(/\((min|max)-(width|height):/g,(_,limit,axis)=>`(${limit}-${axis==='width'?'height':'width'}:`)
+    .replace(/\((min|max)-aspect-ratio:(\d+)\/(\d+)\)/g,(_,limit,x,y)=>
+      `(${limit==='min'?'max':'min'}-aspect-ratio:${y}/${x})`)
+    .replace(/(\d*\.?\d+)v([wh])\b/g,(_,n,axis)=>`calc(${n} * var(--v${axis}))`)
+    .replace(/var\(--safe([TRBL])\)/g,(_,side)=>`var(--safe${edge[side]})`);
+}
+
+export function bindViewport(button,controls,resize){
+  let landscape=false;
+  const normal=document.getElementById('normalStyle');
+  const rotated=document.getElementById('sidewaysStyle');
+  function update(){
+    const sideways=landscape&&innerHeight>innerWidth;
+    if(sideways){
+      if(!rotated.textContent)rotated.textContent=sidewaysStyle(normal.textContent);
+      const style=document.documentElement.style;
+      style.setProperty('--vw',innerHeight/100+'px');
+      style.setProperty('--vh',innerWidth/100+'px');
+    }
+    if(viewport.sideways!==sideways){
+      controls.clear();
+      viewport.sideways=sideways;
+      document.body.classList.toggle('sideways',sideways);
+      normal.media=sideways?'not all':'all';
+      rotated.media=sideways?'all':'not all';
+    }
+    resize();
+  }
+  button.hidden=!controls.touch;
+  button.onclick=()=>{
+    landscape=!landscape;
+    button.textContent=landscape?'退出横屏':'横屏游玩';
+    update();
+  };
+  window.addEventListener('resize',update);
+}

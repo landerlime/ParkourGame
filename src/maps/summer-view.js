@@ -1,0 +1,11 @@
+export {flatWindows} from './summer-facade.js';
+export {windmills} from './summer-breeze.js';
+export {carryToy,focusPeg} from './summer-carry.js';
+export {default as summer} from './summer.glsl';
+import leaves from '../../assets/summer-leaves.webp';
+import roadScan from '../../assets/summer-asphalt.webp';
+import brickScan from '../../assets/summer-brick.webp';
+import pavement from '../../assets/summer-cement.webp';
+import plaster from '../../assets/mall-plaster.webp';
+import grassScan from '../../assets/nap-field.webp';
+export const scans={plaster,grassScan,roadScan,brickScan,pavement,leaves};

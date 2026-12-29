@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run Your Way · 嵌入测试</title>
+<style>
+html,body{margin:0;overflow:hidden;background:#171b1a;width:100%;height:100%}
+iframe{position:absolute;display:block;left:50%;top:50%;border:none;transform-origin:center}
+</style>
+</head>
+<body>
+<iframe title="Run Your Way" allowfullscreen allow="autoplay; fullscreen" sandbox="allow-scripts allow-pointer-lock"></iframe>
+<script>
+const q=new URLSearchParams(location.search);
+const frame=document.querySelector('iframe');
+const w=Number(q.get('width')),h=Number(q.get('height'));
+function resize(){
+  const width=w||innerWidth,height=h||innerHeight;
+  frame.width=width;frame.height=height;
+  frame.style.transform='translate(-50%,-50%) scale('+Math.min(1,innerWidth/width,innerHeight/height)+')';
+}
+resize();
+addEventListener('resize',resize);
+if(q.has('drag'))frame.sandbox.remove('allow-pointer-lock');
+frame.src=q.has('qa')?'/?'+q:'/dist/toy/index.html';
+</script>
+</body>
+</html>

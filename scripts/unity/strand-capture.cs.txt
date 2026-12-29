@@ -1,0 +1,12 @@
+var sc=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+if(sc.path!="Assets/ParkourRace/PoolCircuit.unity")throw new Exception("Wrong scene");
+var nodes=sc.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<UnityEngine.MeshFilter>(false)).ToArray();
+var ids=new UnityEditor.GlobalObjectId[nodes.Length];
+UnityEditor.GlobalObjectId.GetGlobalObjectIdsSlow(nodes.Select(n=>(UnityEngine.Object)n.gameObject).ToArray(),ids);
+Func<UnityEngine.Vector3,float[]> vec=v=>new float[]{v.x,v.y,v.z};
+return nodes.Select((n,i)=>{
+ var t=n.transform;
+ var m=n.sharedMesh;
+ bool block=n.GetComponent("ProBuilderMesh")!=null || m.name=="Cube";
+ return new {gid=ids[i].ToString(),name=n.gameObject.name,kind=block?"PB":m.name,origin=vec(t.position),right=vec(t.TransformVector(UnityEngine.Vector3.right)),up=vec(t.TransformVector(UnityEngine.Vector3.up)),forward=vec(t.TransformVector(UnityEngine.Vector3.forward)),points=block?m.vertices.Select(v=>vec(t.TransformPoint(v))).ToArray():null,triangles=block?m.triangles:null};
+}).ToArray();

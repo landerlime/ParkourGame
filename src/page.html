@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1c2120">
+  <!-- 视频跳转和三连核验共用 BV 号。首通弹窗和解锁页共用作者 UID。 -->
+  <meta name="unlock-video-bvid" content="BV1Ym2NzBEUk">
+  <meta name="unlock-author-mid" content="7392067">
+  <title>Run Your Way</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%232b312f' d='M0 0h40v40H0z'/%3E%3Cpath d='M20 4A16 16 0 1 0 36 20 15 15 0 0 1 20 4' fill='%23d7d2bd'/%3E%3C/svg%3E">
+  <style id="normalStyle">/*STYLE*/</style>
+  <style id="sidewaysStyle" media="not all"></style>
+</head>
+<body data-mode="menu">
+  <canvas id="world" tabindex="-1" aria-label="Run Your Way，第一人称跑酷"></canvas>
+  <div class="vignette"></div>
+  <div id="shade"></div>
+  <div id="flash"></div>
+  <section id="boot" aria-label="加载地图">
+    <div class="loadingInfo">
+      <div id="loadStage" role="status">正在加载</div>
+      <div id="loadProgress" role="progressbar" aria-label="地图加载进度"><i id="loadFill"></i></div>
+      <div id="loadError" hidden>
+        <button id="reload">重新载入</button>
+        <button id="returnMenu" hidden>返回选关</button>
+      </div>
+    </div>
+  </section>
+  <noscript>请开启 JavaScript 后游玩《Run Your Way》。</noscript>
+
+  <main id="home" inert>
+    <div class="intro">
+      <h1 id="title" lang="en">Run Your Way</h1>
+      <nav class="choices" aria-label="主菜单">
+        <button id="start" disabled>开始游戏</button>
+        <button id="landscapeBtn" hidden>横屏游玩</button>
+        <button data-open="ranks">排行榜</button>
+        <button data-open="help">操作指南</button>
+        <button data-open="options">游戏设置</button>
+      </nav>
+    </div>
+    <section id="atlas" aria-label="选择关卡">
+      <nav id="mapList" aria-label="选择关卡"></nav>
+    </section>
+  </main>
+  <nav id="utilities" inert aria-label="成绩与影音">
+    <div id="record" role="status" aria-atomic="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 3h12v4c0 5-2.7 8-6 8s-6-3-6-8ZM6 5H2c0 4 1.8 6.5 5.2 7M18 5h4c0 4-1.8 6.5-5.2 7M12 15v3q0 3-4 3h8q-4 0-4-3"/>
+      </svg><span>个人最佳</span><span id="best"></span>
+    </div>
+    <button id="watchBest" title="第一视角回看个人最佳" aria-label="第一视角回看个人最佳"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 2 14 8 3 14Z" fill="currentColor"/></svg>回看</button>
+    <button id="audioBtn" aria-label="静音">静音</button>
+    <button id="screenBtn">全屏</button>
+  </nav>
+  <section id="hud" hidden aria-label="跑酷状态">
+    <div id="speedBlur" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div id="crosshair" hidden aria-hidden="true"></div>
+    <div id="summerStatus" hidden aria-hidden="true"></div>
+    <div id="speedMeter" hidden>
+      <div id="speedDigits">
+        <span id="velocity">0</span>
+        <span id="speedRim" aria-hidden="true" hidden></span>
+        <span id="speedEcho" aria-hidden="true" hidden></span>
+      </div>
+      <div id="speedUnit">cm/s</div>
+    </div>
+    <div id="pauseBtnWrap">
+      <button aria-label="重新开始" title="重新开始 R" id="restart">重开</button>
+      <button aria-label="暂停" title="暂停 Esc" id="pauseBtn">暂停</button>
+    </div>
+    <div id="touch" hidden>
+      <div id="stick"><b id="knob"></b></div>
+      <button id="jump">跳跃</button>
+      <button id="slide">滑铲</button>
+    </div>
+  </section>
+  <section id="watchBar" hidden aria-label="第一视角回看">
+    <div class="watchHeading"><span>第一视角回看</span><span id="watchSource"></span><span id="watchScore"></span></div>
+    <div class="transport">
+      <input id="watchSeek" type="range" min="0" step="any" value="0" aria-label="回看进度">
+      <div class="transportRow">
+        <button id="watchToggle" title="空格键播放或暂停">暂停</button>
+        <div class="watchClock"><span id="watchNow"></span><span class="divider"> / </span><span id="watchTotal"></span></div>
+        <button id="watchRate" aria-label="切换播放速度">1×</button>
+        <button id="watchLeave" title="Esc 退出回看">退出回看</button>
+      </div>
+    </div>
+  </section>
+  <div id="notice" role="status" hidden></div>
+  <section id="overlay" hidden>
+    <article id="dialog" role="dialog" aria-modal="true" aria-labelledby="heading">
+      <header><h2 id="heading"></h2><button id="close" title="返回" aria-label="返回">返回</button></header>
+      <div id="content"></div>
+    </article>
+  </section>
+  <dialog id="followPrompt" aria-labelledby="followTitle" aria-describedby="followMessage">
+    <div class="followCard">
+      <button class="followClose" aria-label="关闭" title="关闭" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <svg class="followArt" viewBox="0 0 400 174" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="followSky" x2="0" y2="1">
+            <stop stop-color="#69d9ff"/><stop offset="1" stop-color="#cdf5ff"/>
+          </linearGradient>
+          <pattern id="followDots" width="15" height="15" patternUnits="userSpaceOnUse">
+            <circle cx="4" cy="4" r="1.65" fill="#fff" opacity=".36"/>
+          </pattern>
+          <path id="followStar" d="M0-11Q1-3 10 0 1 1 0 11-2 2-10 0-2-2 0-11Z"/>
+        </defs>
+        <path fill="url(#followSky)" d="M0 0h400v174H0z"/>
+        <path fill="url(#followDots)" d="M0 0h400v160H0z"/>
+        <path fill="#fff" opacity=".6" d="M0 78q28-29 50 6 21-4 31 18 19-4 34 18l178 3q21-29 43-16 4-24 32-20 9-23 32-22v106H0Z"/>
+        <g stroke-linejoin="round" stroke-linecap="round">
+          <g stroke="white" stroke-width="2.3" fill="#ffdc59">
+            <use href="#followStar" transform="translate(72 67) rotate(-10) scale(1.38)"/>
+            <use href="#followStar" transform="translate(344 105) rotate(9) scale(1.05)"/>
+            <use href="#followStar" transform="translate(257 26) scale(.7)" fill="#fff"/>
+            <circle cx="42" cy="35" r="5" fill="#ff91b7"/>
+            <circle cx="322" cy="22" r="3" fill="white"/>
+            <circle cx="95" cy="111" r="4.8" fill="#ff8ebb"/>
+          </g>
+          <path stroke="#fff" stroke-width="5" d="m109 78-12-5m20-9-7-10m179 57 10-6m-6 17 14-1"/>
+          <path stroke="#ff83ac" stroke-width="5" d="m77 24 7 9m246 37 9-5"/>
+          <!-- A headphone-wearing rabbit peeking out over the clouds. -->
+          <g transform="translate(10 8) scale(.945) rotate(-8 190 102)" stroke="#24628c" stroke-width="3.5">
+            <path fill="white" d="M157 69c-33-11-51-36-38-48 14-13 37 9 55 35m18-4C189 17 202-3 218 8c14 10 2 41-9 50"/>
+            <path fill="#ffaccb" stroke="none" d="M158 58c-16-8-39-27-30-31 6-4 23 13 30 31m42-8c-3-13 4-41 12-35 7 4-3 28-12 35"/>
+            <path fill="#32c3ef" d="M122 110c-5-87 125-95 132-7l-12 2c-5-71-112-73-108 5Z"/>
+            <path d="M139 71q19-22 48-22" stroke="#d2f8ff" stroke-width="3"/>
+            <rect x="232" y="84" width="31" height="50" rx="14" fill="#ff83ad"/>
+            <path fill="white" d="M129 109c-1-30 22-53 56-53 17 0 33 4 44 15 10 10 16 20 17 37 1 31-21 47-61 47-35 0-55-14-56-46Z"/>
+            <path fill="#ddf6ff" stroke="none" d="M136 122q45 38 106-2-11 34-61 32-31 0-45-30Z"/>
+            <path d="M190 61q-13 10 3 12" stroke="#c4edf9" stroke-width="4"/>
+            <rect x="111" y="88" width="32" height="49" rx="15" fill="#f45593"/>
+            <rect x="116" y="85" width="32" height="48" rx="15" fill="#ff97bf"/>
+            <path d="M123 99q1-6 8-7" stroke="white" stroke-width="3"/>
+            <use href="#followStar" transform="translate(132 111) scale(.75)" fill="white" stroke="white"/>
+            <g stroke="none">
+              <ellipse cx="170" cy="102" rx="6.7" ry="9.5" fill="#204c74"/>
+              <circle cx="172" cy="98" r="2.7" fill="white"/>
+              <ellipse cx="162" cy="116" rx="9" ry="5" fill="#ffafc9"/>
+              <ellipse cx="228" cy="116" rx="9" ry="5" fill="#ffafc9"/>
+            </g>
+            <path d="M211 105q6-13 15-3" stroke="#204c74" stroke-width="4.5"/>
+            <path d="M184 113q10 3 20 0c-2 21-17 20-20 0Z" fill="#ff779d" stroke="#204c74" stroke-width="3"/>
+          </g>
+          <g transform="translate(291 60) rotate(10)">
+            <path fill="#fff" stroke="#2987b7" stroke-width="3" d="M-19 18c-25-17-12-45 18-45 44 0 43 50 1 50l-9-1-13 9Z"/>
+            <path fill="#ff639d" d="M0 13C-36-7-9-22 0-10 10-23 34-6 0 13Z"/>
+            <path stroke="#ffd5e3" stroke-width="3" d="M-11-5q0-3 4-4"/>
+          </g>
+          <path fill="white" d="M0 119q22-19 45 3 15-4 26 9 23-13 45 4 27-7 50 6 41-9 63-3 32-14 61-5 20-21 43-10 19-21 39-9 13-14 28-11v71H0Z"/>
+          <g stroke="#24628c" stroke-width="3.4" fill="white">
+            <path d="M139 146c-1-20 38-19 37 1-1 21-36 20-37-1Z"/>
+            <path d="M221 145c-1-21 38-26 38-5 1 20-35 26-38 5Z"/>
+            <path stroke="#88cbea" stroke-width="2.5" d="m151 154-1-4m12 4v-4m74 1-1-4m12 1-2-4"/>
+          </g>
+        </g>
+      </svg>
+      <h2 id="followTitle">关注<span>UP</span>主</h2>
+      <p id="followMessage">后续游戏更新，第一时间获得最新资讯</p>
+      <button class="followProfile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7.5" r="4"/><path d="M2 20a7 7 0 0 1 14 0m3-13v7m-3.5-3.5h7"/></svg>
+        去UP主主页
+      </button>
+      <div role="status"></div>
+    </div>
+  </dialog>
+  <script>/*GAME*/</script>
+</body>
+</html>

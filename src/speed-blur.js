@@ -1,0 +1,136 @@
+import {random} from './geometry.js';
+import * as THREE from 'three';
+import {edgePower} from './speed-meter.js';
+
+const reach=130; // 13% of the shorter side, shared by the mask and the lens.
+
+// Cosine falloff has a flat tangent at both the screen edge and the clear
+// interior. Apply it AFTER feathering the contour, so no blur leaks past it.
+const fade=Array.from({length:17},(_,i)=>{
+  const t=i/16,opacity=.5+.5*Math.cos(t*Math.PI);
+  return `<stop offset="${t}" stop-opacity="${opacity.toFixed(4)}"/>`;
+}).join('');
+
+// Alpha only. The scene itself is the sole source of colour. One unit is
+// 0.1 vmin, so the soft notches keep their width after rotating the screen.
+function blurMask(length,depth,side){
+  const rand=random(3719+side);
+  const vertical=side%2===1;
+  // Build all strips facing down, then orient them inward, clockwise from top.
+  const transform=['',`matrix(0 1 -1 0 ${reach} 0)`,`translate(0 ${reach}) scale(1 -1)`,'matrix(0 1 1 0 0 0)'][side];
+  const points=[[-42,reach*.54]];
+  // Aim toward the centre, easing the angle near the corners.
+  const push=(x,y)=>points.push([x+(length/2-x)*1.65*y/depth,y]);
+  for(let x=0;x<length;){
+    const gap=Math.min(length-x,72+rand()*88);
+    push(x,reach*(.29+rand()*.24));
+    push(x+gap*(.32+.36*rand()),reach*(.68+.32*rand()));
+    x+=gap;
+  }
+  push(length,reach*.46);
+  points.push([length+42,reach*.54]);
+  const shoulder=(a,b)=>a.map((v,i)=>Math.round(v+(b[i]-v)*.24)).join(' ');
+  let d=`M -42 -42 L -42 ${Math.round(reach*.54)}`;
+  for(let i=1;i<points.length-1;i++){
+    const p=points[i];
+    d+=`L${shoulder(p,points[i-1])}Q${p.map(Math.round).join(' ')} ${shoulder(p,points[i+1])}`;
+  }
+  d+=`L${length+42} ${Math.round(reach*.54)}V-42Z`;
+  const size=vertical?[reach,length]:[length,reach];
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size.join(' ')}" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="fade" x2="0" y2="1">${fade}</linearGradient>
+      <filter id="soft"><feGaussianBlur stdDeviation="11"/></filter>
+      <mask id="profile">
+        <path fill="white" filter="url(#soft)" d="${d}"/>
+      </mask>
+    </defs>
+    <rect transform="${transform}" width="${length}" height="${reach}" mask="url(#profile)" fill="url(#fade)"/>
+  </svg>`;
+  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+}
+
+export function layoutSpeedBlur(edge,width,height){
+  if(!width||!height)return;
+  const unit=Math.min(width,height)/1000;
+  const w=Math.round(width/unit),h=Math.round(height/unit);
+  edge.querySelectorAll('span').forEach((strip,i)=>{
+    const vertical=i%2===1;
+    strip.style[vertical?'width':'height']=reach/10+'vmin';
+    strip.style.setProperty('--mask',blurMask(vertical?h:w,vertical?w:h,i));
+  });
+}
+
+// A ring of eight triangles. Its inside vertices (z = 0) stay fixed and the
+// outside vertices (z = 1) stretch the scenery away from the crosshair.
+export class SpeedLens {
+  constructor(reduced=matchMedia('(prefers-reduced-motion: reduce)')){
+    this.reduced=reduced;
+    this.amount=0;
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute([
+      -1,-1,1, 1,-1,1, 1,1,1, -1,1,1,
+      -1,-1,0, 1,-1,0, 1,1,0, -1,1,0
+    ],3));
+    geometry.setIndex([0,1,5,0,5,4, 1,2,6,1,6,5, 2,3,7,2,7,6, 3,0,4,3,4,7]);
+    this.uniforms={frame:{value:null},inset:{value:new THREE.Vector2()},pull:{value:0}};
+    this.mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
+      uniforms:this.uniforms,depthWrite:false,depthTest:false,
+      vertexShader:`
+        uniform vec2 inset;
+        varying vec2 sampleUV;
+        varying float rim;
+        void main(){
+          rim=position.z;
+          vec2 clip=position.xy*(1.-(1.-rim)*inset);
+          sampleUV=clip*.5+.5;
+          gl_Position=vec4(clip,0.,1.);
+        }`,
+      fragmentShader:`
+        uniform sampler2D frame;
+        uniform float pull;
+        varying vec2 sampleUV;
+        varying float rim;
+        void main(){
+          // Ease into the streak from a flat inner edge. Limit the outer
+          // slope so even the furthest sample never folds back on itself.
+          float stretch=rim*rim*(2.-rim);
+          vec2 shift=(.5-sampleUV)*stretch*pull;
+          // Interleave mirrored samples across pixels to soften repeated
+          // outlines on tile seams and lettering without temporal noise.
+          float jitter=(fract(dot(gl_FragCoord.xy,vec2(.754878,.569840)))-.5)*.22*rim;
+          vec3 c=texture2D(frame,sampleUV+shift*(.67+jitter)).rgb;
+          c+=texture2D(frame,sampleUV+shift*(.89+jitter)).rgb*2.;
+          c+=texture2D(frame,sampleUV+shift*(1.11-jitter)).rgb*2.;
+          c+=texture2D(frame,sampleUV+shift*(1.33-jitter)).rgb;
+          gl_FragColor=vec4(c/6.,1.);
+        }`
+    }));
+    this.mesh.frustumCulled=false;
+  }
+  draw(renderer,camera,p,dt,disabled){
+    if(disabled||this.reduced.matches||p.complete||p.respawning||p.started===false){
+      this.amount=0;
+      return;
+    }
+    const target=edgePower(p);
+    if(!target&&!this.amount)return;
+    this.amount+=(target-this.amount)*(1-Math.exp(-32*dt));
+    if(this.amount<.002){this.amount=0;return}
+    const {width:w,height:h}=renderer.domElement;
+    const {frame,inset,pull}=this.uniforms;
+    if(!frame.value||frame.value.image.width!==w||frame.value.image.height!==h){
+      frame.value?.dispose();
+      frame.value=new THREE.FramebufferTexture(w,h);
+      frame.value.minFilter=frame.value.magFilter=THREE.LinearFilter;
+    }
+    const band=Math.min(w,h)*reach/1000;
+    inset.value.set(2*band/w,2*band/h);
+    pull.value=.83*band/Math.max(w,h)*this.amount;
+    renderer.copyFramebufferToTexture(frame.value);
+    const auto=renderer.autoClear;
+    renderer.autoClear=false;
+    try{renderer.render(this.mesh,camera)}
+    finally{renderer.autoClear=auto}
+  }
+}

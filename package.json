@@ -1,0 +1,23 @@
+{
+  "name": "run-your-way",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Run Your Way · 第一人称跑酷 · Three.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "playtest": "node scripts/playtest.mjs",
+    "race:check": "node scripts/unity/import.mjs",
+    "race:apply": "node scripts/unity/import.mjs --apply",
+    "guide": "node scripts/course-guide.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3"
+  }
+}

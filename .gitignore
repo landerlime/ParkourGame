@@ -1,0 +1,38 @@
+# 依赖、缓存和临时文件
+node_modules/
+.cache/
+.pnpm-store/
+tmp/
+coverage/
+__pycache__/
+*.log
+
+# 本机配置、密钥和回放服务数据
+.DS_Store
+._*
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# 构建和发布产物。根目录的两份路线 HTML 是回归测试输入。
+/dist/
+/previews/
+/*.zip
+/Toy-发布素材/
+/Toy-发布检查.md
+
+# 制作工程、音频草稿和未接入游戏的候选配乐
+/design-film/
+/.sound/
+/assets/music-time.mp3
+/assets/music-water.mp3

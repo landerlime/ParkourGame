@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Your Way · 旧版路线手册</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#232921;--paper:#f1ede1;--deep:#1c5e55;--line:#bdbbac;--faint:#656b60;--red:#934029;--serif:'Songti SC',SimSun,serif}
+body{font:15px/1.6 'PingFang SC','Microsoft Yahei',sans-serif;color:var(--ink);background:var(--paper);margin:0;padding:0 4vw 18px;font-variant-numeric:tabular-nums}
+body>*{max-width:1430px;margin:auto}
+h1,h2,p{margin:0}h1,h2{font:700 30px/1.35 var(--serif);letter-spacing:.08em}
+h1{font-size:clamp(23px,2vw,33px)}
+header,.row,.stats,nav,.clock,.key{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{padding:21px 0 16px;border-bottom:2px solid var(--ink);flex-wrap:wrap}nav{flex-wrap:wrap;gap:10px}
+button,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--deep)}
+button{background:none;border:1px solid var(--line);padding:5px 12px;white-space:nowrap;border-radius:0}
+button:hover{color:var(--red);border-color:var(--red)}
+button[aria-pressed=true],#play{background:var(--deep);color:var(--paper);border-color:var(--deep)}
+nav button:last-child{color:var(--red);border-color:var(--red)}nav button:last-child[aria-pressed=true]{color:var(--paper);background:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(315px,31%);gap:clamp(24px,3vw,64px);padding:18px 0}
+.row{font-size:14px;flex-wrap:wrap;margin-bottom:8px}
+.row strong,small,.no{color:var(--red);font-size:13px;letter-spacing:.13em}
+label{cursor:pointer;white-space:nowrap}input{vertical-align:middle}
+canvas{width:100%;display:block;touch-action:none;cursor:crosshair}
+#plan{height:clamp(305px,43vh,550px);border:1px solid var(--line);background:#e9e7d9}
+#plot{height:90px}
+.clock{margin:9px 0 14px}.clock input{flex:1;min-width:0}
+.key{margin-top:4px;gap:4px 15px;justify-content:start;flex-wrap:wrap;font-size:12px;color:var(--faint)}
+.key span:before{content:'';display:inline-block;width:13px;height:7px;background:var(--color);margin-right:4px}
+#status{color:var(--deep);font-weight:600}
+#lines{margin-top:15px}
+#linebar{display:flex;justify-content:space-between;gap:12px}
+#lines button{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:5%;align-items:center;padding:9px 8px;text-align:left;border:none;border-top:1px solid var(--line)}
+#lines button:last-child{border-bottom:1px solid var(--line)}
+#lines button span{font-size:13px}
+#explain,#verdict{font:17px/1.72 var(--serif);margin:10px 0}
+.stats{flex-wrap:wrap;gap:14px;padding:13px 0;margin-top:9px;border-top:1px solid var(--line)}
+.stats div{display:grid;font:600 20px/1.5 var(--serif)}
+.stats span,footer,.sub{font:13px/1.6 'PingFang SC',sans-serif;color:var(--faint)}
+footer{padding:13px 0;border-top:1px solid var(--line)}
+#timing{width:100%;accent-color:var(--red);margin:11px 0}
+#trials{display:flex;gap:5px;justify-content:space-between}
+#trials button{flex:1}
+#entry{color:var(--red);font-size:20px}
+#jump{margin:10px 0 0;display:flex;gap:5px;flex-wrap:wrap}
+#jump button{font-size:14px;flex:1}
+#desc{white-space:nowrap}
+.links{display:flex;gap:12px 22px;flex-wrap:wrap;margin-top:14px}
+.links a{color:var(--deep);font-size:14px;text-underline-offset:4px}
+@media(max-width:930px){main{grid-template-columns:1fr;gap:10px}#plan{height:320px}header{gap:10px}body{padding:0 3vw}nav button{padding:5px 10px}}
+@media(max-width:550px){header{padding:13px 0}#plan{height:258px}nav{width:100%;gap:3px}nav button{padding:5px 6px;font-size:14px}#status{font-size:12px}.row{gap:4px}.clock{gap:6px;font-size:13px}.key{gap:3px 10px}.key span:before{width:9px}.sub,footer{font-size:12px}}
+</style>
+<header><h1>Run Your Way　/　旧版路线手册</h1><nav id="maps" aria-label="关卡和实验"></nav></header>
+<main>
+<section>
+<div class="row"><strong id="position">01　俯视图</strong><div><label><input type="checkbox" id="follow"> 近看</label>　<label><input type="checkbox" checked id="compare"> <span id="other">叠加其他路线</span></label></div></div>
+<canvas id="plan" aria-label="按实际尺寸绘制的路线，点选轨迹定位"></canvas>
+<div class="key"><span style="--color:#1b6257">选中路线</span><span style="--color:#a23720">贴墙跑</span><span style="--color:#54758a">滑铲</span><span style="--color:#566159">墙体</span><span style="--color:#b77e5a">挡墙与中墩</span><span style="--color:#98aca2">坡道</span></div>
+<div class="clock"><button id="play">播放</button><input aria-label="定位时间" id="clock" type="range" min="0" step="1"><span id="desc"></span></div>
+<div class="row"><strong>02　速度曲线</strong><span id="status"></span></div>
+<canvas id="plot" aria-label="横轴为时间，纵轴为地速，点选曲线定位"></canvas>
+</section>
+<aside>
+<div id="linebar"><small id="number"></small><small id="count"></small></div>
+<h2 id="title"></h2><p id="explain"></p>
+<div id="lines"></div>
+<div id="lab" hidden>
+<div class="row"><label for="timing">第二次蹬墙目标位置</label><b id="entry"></b></div>
+<input id="timing" type="range" min="0" max="32" value="14" step="1">
+<div id="trials"></div>
+<p id="verdict"></p>
+</div>
+<div class="stats" id="stats"></div>
+<div class="sub" id="note"></div>
+<div id="jump"></div>
+<div class="links"><a id="try" href="dist/index.html">进入游戏</a><a id="study" href="RouteAtlas.html#transfer">查看换墙近景</a></div>
+</aside>
+</main>
+<footer>手册中的旧关卡已下线。图形由存档关卡碰撞体与控制器实跑数据绘制。水平与纵向等比例，向右为北，向下为东。为便于读图，省略部分屋顶和装饰，上下层可能投影在同一位置。圆圈是起跑处，方块是终点。单击路线或拖动速度曲线定位。各条路线均由模拟输入跑通，时间仅供比较。</footer>
+<script>
+'use strict';
+const {courses,actions,tests}=/*GUIDE*/;
+const $=id=>document.getElementById(id);
+const cn=['站立','奔跑','奔跑','贴墙跑','攀墙','缓滑','翻越','攀上','滑铲','腾空','低身','走路','起跳','低身','下蹲','下落'];
+const green='#1b6257',rust='#a23720',ink='#262d29',sky='#54758a',paper='#f1ede1';
+let idx=0,num=0,course,line,lab=false,t=0,start=0,frame=0,last=0,screen=[];
+const seconds=n=>(Math.floor(n*100/120+1e-6)/100).toFixed(2);
+function button(parent,name,act,chosen){
+ const e=document.createElement('button');e.textContent=name;e.onclick=act;
+ if(chosen!==undefined)e.setAttribute('aria-pressed',chosen);
+ $(parent).append(e);return e;
+}
+function canvas(id){
+ const el=$(id),d=Math.min(2,devicePixelRatio),w=el.clientWidth,h=el.clientHeight;
+ if(el.width!==Math.round(w*d)||el.height!==Math.round(h*d)){el.width=Math.round(w*d);el.height=Math.round(h*d)}
+ const g=el.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return {g,w,h};
+}
+function stroke(g,x,y,u,v,c,r=1){
+ g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.strokeStyle=c;g.lineWidth=r;g.stroke();
+}
+function dot(g,x,y,r,c,edge=paper){
+ g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fillStyle=c;g.fill();g.lineWidth=1.7;g.strokeStyle=edge;g.stroke();
+}
+function at(q){
+ let a=0,b=line.trace.length-1;
+ while(a<b){const i=Math.ceil((a+b)/2);if(line.trace[i][0]>q)b=i-1;else a=i}
+ const l=line.trace[a],r=line.trace[a+1];
+ if(!r)return l;
+ return l.map((x,j)=>j>4?x:x+(r[j]-x)*(q-l[0])/(r[0]-l[0]));
+}
+function plan(p){
+ const {g,w,h}=canvas('plan');
+ const phase=p[6],layout=course.plans[phase],loop=course.id==='loop';
+ let [l,r,b,d]=lab?[3350,7100,-610,610]:[
+  Math.min(...layout.map(v=>v[0])),Math.max(...layout.map(v=>v[0]+v[2])),
+  Math.min(...layout.map(v=>v[1])),Math.max(...layout.map(v=>v[1]+v[3]))
+ ];
+ if($('follow').checked){
+   const a=lab?870:2300;
+   l=p[1]-a;r=p[1]+a;b=p[2]-a*.34;d=p[2]+a*.34;
+ }
+ const k=Math.max(.00001,Math.min((w-38)/(r-l),(h-40)/(d-b)));
+ const X=z=>w/2+k*(z-(l+r)*.5),Y=x=>h/2+k*(x-(b+d)*.5);
+ const step=[100,200,500,1000,2000,5000,10000,20000,50000].find(v=>v*k>35)||100000;
+ for(let i=0;X(i)<w;i+=step)stroke(g,X(i),0,X(i),h,'#dcdccc',.7);
+ for(let i=-step;X(i)>0;i-=step)stroke(g,X(i),0,X(i),h,'#dcdccc',.7);
+ for(let i=0;Y(i)<h;i+=step)stroke(g,0,Y(i),w,Y(i),'#dcdccc',.7);
+ for(let i=-step;Y(i)>0;i-=step)stroke(g,0,Y(i),w,Y(i),'#dcdccc',.7);
+ const fills=['#c8d7ce','#dcd9c5','#98aca2','#566159','#b77e5a','#a49777','#aab4ad','#ddd4bf'];
+ for(const [z,x,dz,dx,f,,triangle] of layout){
+  if(lab&&(x>320||x+dx< -320||z>7500||z+dz<2950||f===1))continue;
+  const u=X(z),v=Y(x),dw=dz*k,dh=dx*k;
+  if(u>w||v>h||u+dw<0||v+dh<0)continue;
+  g.fillStyle=fills[f];
+  if(triangle){
+    g.beginPath();for(const [z,x] of triangle)g.lineTo(X(z),Y(x));
+    g.fill();continue;
+  }
+  g.fillRect(u,v,Math.max(.8,dw),Math.max(.8,dh));
+  g.lineWidth=f===4?1.2:.65;g.strokeStyle=f===4?'#72462d':'#414e433f';g.strokeRect(u,v,dw,dh);
+  if(f===6||f===7)stroke(g,u,v,u+dw,v+dh,'#536154',.8);
+ }
+ function drawLine(a,secondary){
+  let prev=null;const points=[];
+  if(!secondary){
+    g.beginPath();
+    for(const [n,z,x,,,,pass] of a.trace){
+      if(n>=start&&(!loop||pass===phase))g.lineTo(X(z),Y(x));
+    }
+    g.strokeStyle='#fffcebd0';g.lineWidth=4.8;g.lineJoin='round';g.stroke();
+  }
+  for(const row of a.trace){
+   const [n,z,x,,speed,act,pass]=row;
+   if(n<start||loop&&pass!==phase){prev=null;continue}
+   const u=X(z),v=Y(x);
+   if(!secondary)points.push([n,u,v]);
+   if(prev){
+    const color=act===3?rust:act===8?sky:green;
+    stroke(g,prev[0],prev[1],u,v,secondary?'#5c625c9a':color,secondary?1.8:2.55);
+   }
+   prev=[u,v];
+  }
+  if(!secondary)screen=points;
+ }
+ g.lineCap='round';
+ if($('compare').checked){
+   if(lab){if(line!==tests[14])drawLine(tests[14],true)}
+   else for(const alt of course.lines)if(alt!==line)drawLine(alt,true);
+ }
+ drawLine(line,false);
+ if(course.marks){
+   const [gates,boards,jets,marbles]=course.marks;
+   if(line.practice){
+     for(const [z,x] of jets)g.fillStyle=sky,g.fillRect(X(z)-2,Y(x)-2,4,4);
+     for(const [z,x] of boards)dot(g,X(z),Y(x),3.5,paper,green);
+     for(const [z,x] of marbles)dot(g,X(z),Y(x),5,rust);
+   }else{
+     g.textAlign='center';g.font='bold 12px sans-serif';
+     for(const [i,[z,x]] of gates.entries()){
+       const u=X(z)+(i===1?-12:0),v=Y(x)+(i<2?-16:17);
+       dot(g,u,v,9,ink);g.fillStyle=paper;g.fillText(String(i+1),u,v+4);
+     }
+   }
+ }
+ if(lab){
+   g.textAlign='center';g.font='13px sans-serif';g.fillStyle=rust;
+   for(const [where,label] of [[4450,'左挡墙'],[4802,'中墩'],[5713,'右挡墙']]){
+    if(w<560&&where===4450)continue;
+    let y=where===5713?Y(460)+16:Y(-460)-6;
+    g.fillText(label,X(where),y);stroke(g,X(where),where===5713?Y(452):Y(-452),X(where),Y(where===5713?216:where===4802?-20:-215),rust,1);
+   }
+   const q=at(line.kick);
+   dot(g,X(q[1]),Y(q[2]),5,rust);
+ }else{
+   if(phase===0)dot(g,X(0),Y(0),4.6,paper,ink);
+   if(!loop||phase>=3){
+     const [,z,x]=line.trace.at(-1);
+     g.fillStyle=ink;g.fillRect(X(z)-5,Y(x)-5,10,10);
+   }
+ }
+ dot(g,X(p[1]),Y(p[2]),5.6,green);
+ g.fillStyle=ink;g.textAlign='left';g.font='12px sans-serif';
+ g.fillStyle='#f1ede1db';g.fillRect(5,h-35,step*k+16,30);g.fillStyle=ink;
+ g.fillText(step/100+' m',13,h-17);stroke(g,13,h-10,13+step*k,h-10,ink,1.3);
+ g.textAlign='right';g.fillText('北 →',w-11,18);
+}
+function chart(p){
+ const {g,w,h}=canvas('plot'),max=Math.ceil(line.peak/500)*500;
+ const X=q=>4+(w-8)*(q-start)/(line.time-start),Y=v=>h-6-(h-13)*v/max;
+ let prev=null;
+ for(const [n,,,,v,act] of line.trace){
+   if(n<start)continue;
+   if(prev)stroke(g,prev[0],prev[1],X(n),Y(v),act===3?rust:act===8?sky:green,1.9);
+   prev=[X(n),Y(v)];
+ }
+ for(const v of /*SPEEDS*/){
+   stroke(g,0,Y(v),w,Y(v),'#5c695d66',.9);
+   if(v){g.fillStyle=ink;g.font='11px sans-serif';g.fillText(v,2,Y(v)-1)}
+ }
+ stroke(g,X(t),0,X(t),h,ink,1);dot(g,X(t),Y(p[4]),4,rust);
+}
+function draw(){
+ const p=at(t);$('clock').value=t;
+ $('desc').textContent=seconds(t)+' / '+seconds(line.time)+' s';
+ $('status').textContent=cn[p[5]]+'　'+Math.round(p[4])+' cm/s　高度 '+(p[3]/100).toFixed(1)+' m';
+ $('position').textContent='01　'+(lab?'分水墙局部':line.zones[p[7]])+(course.id==='loop'&&p[6]<3?'　/　第 '+(p[6]+1)+' 圈':'');
+ plan(p);chart(p);
+}
+function stop(){cancelAnimationFrame(frame);frame=0;$('play').textContent='播放'}
+function seek(q){stop();t=Math.max(start,Math.min(line.time,q));draw()}
+function play(n){
+ t=Math.min(line.time,t+Math.min(n-last,150)*(lab?.055:.12));last=n;
+ draw();if(t===line.time)stop();else frame=requestAnimationFrame(play);
+}
+$('play').onclick=()=>{
+ if(frame)return stop();
+ if(t>=line.time)t=start;
+ $('play').textContent='暂停';last=performance.now();frame=requestAnimationFrame(play);
+};
+function next(key){
+ const matches=line.events.filter(e=>e[1]===key);
+ const next=matches.find(e=>e[0]>t+30)||matches[0];
+ seek(next[0]-26);
+}
+function display(i,j=0){
+ idx=i;num=j;lab=i===courses.length;course=lab?courses.find(v=>v.id==='pool'):courses[i];line=lab?tests[+$('timing').value]:course.lines[j];start=lab?405:0;
+ [...$('maps').children].forEach((el,k)=>el.setAttribute('aria-pressed',i===k));
+ $('clock').min=start;$('clock').max=line.time;
+ $('number').textContent=lab?'附录　/　池核':i===0?'序章　/　环池':'第 '+['一','二','三','四'][i-1]+' 章　/　'+course.theme;
+ $('title').textContent=lab?'何时离墙':course.title;
+ $('count').textContent=lab?'33 次试跑':course.lines.length+' 条走法';
+ $('explain').textContent=lab?'沿左、右、左、右连续换墙。只改变第二次蹬墙的目标位置，观察失速发生在哪里。拖动下方滑杆，或选一种时机。':course.lesson;
+ $('lines').replaceChildren();$('jump').replaceChildren();$('stats').replaceChildren();
+ $('other').textContent=lab?'叠加示范线':'叠加其他路线';
+ $('lab').hidden=!lab;$('lines').hidden=lab;
+ function stat(title,value){
+   const a=document.createElement('div'),u=document.createElement('span');u.textContent=title;a.append(u,value);$('stats').append(a);
+ }
+ if(lab){
+   $('entry').textContent=line.at.toFixed(2)+' m';
+   const timing=line.low>1250?1:line.at<50?0:2;
+   $('verdict').textContent=['蹬早了。先吸附到中墩侧面，原定的接墙顺序被打断。后续动作仍照常输入，速度会在后面的挡墙前降下来。','时机合适。先通过中墩，再横移到左侧。下一段跑墙仍有足够的速度继续蹬出。','蹬晚了。身体还没横移出右侧，已经追上下一道挡墙。可以继续跑，但要重新加速。'][timing];
+   stat('实际蹬墙',seconds(line.kick)+' s');stat('后段最低速度',line.low+' cm/s');stat('抵达 74 米',seconds(line.time)+' s');
+   const clean=tests.filter(r=>r.low>1250);
+   $('note').textContent='相同控制策略下，'+clean[0].at+' 至 '+clean[clean.length-1].at+' 米的样本都能保速。最低速度统计从 46 米到 74 米。目标位置与实际蹬出位置有少量提前量。';
+   button('jump','从第二次蹬墙前慢放',()=>{seek(line.kick-63);$('play').click()});
+ }else{
+   course.lines.forEach((r,k)=>{
+     const b=button('lines',r.title,()=>display(i,k),k===j);
+     for(const s of [Math.round(r.metres/100)+' m',seconds(r.time)+' s']){
+       const d=document.createElement('span');d.textContent=s;b.append(d);
+     }
+   });
+   const counts=line.practice?[['瓷球','marble'],['加速','jet'],['起跳','jump'],['滑铲','slide']]:
+     [['贴墙','wall'],['蹬墙','kick'],['翻越','vault'],['滑铲','slide']];
+   for(const [key,n] of counts)
+      stat(key,line.events.filter(e=>e[1]===n).length+' 次');
+   $('note').textContent='这条路线峰值 '+line.peak+' cm/s。'+(course.id==='loop'?'选择一个阶段，观察障碍的变化。':'选动作可跳到对应片段，多次点按可在片段间切换。');
+   if(line.practice)$('note').textContent='绿圈是跳板，蓝方块是加速带，红点是瓷球。时间计到收齐三颗为止。';
+   if(course.id==='loop'){
+     ['第一圈','第二圈','第三圈','门厅'].forEach((name,k)=>{
+       button('jump',name,()=>seek(line.trace.find(p=>Math.min(3,p[6])===k)[0]));
+     });
+   }else for(const [key,label] of [['kick','蹬墙'],['slide','滑铲'],['vault','翻越'],['jump','跳跃'],['jet','加速'],['marble','瓷球']])
+     if(line.events.some(e=>e[1]===key))button('jump',label,()=>next(key));
+ }
+ seek(lab?line.kick:0);
+}
+function scrub(id,fn){
+ const el=$(id);
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);fn(e.offsetX,e.offsetY)};
+ el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId))fn(e.offsetX,e.offsetY)};
+}
+scrub('plot',x=>seek(start+(line.time-start)*(x-4)/($('plot').clientWidth-8)));
+scrub('plan',(x,y)=>{
+ let best=Infinity,n=t;
+ for(const [v,u,w] of screen){const d=(x-u)**2+(y-w)**2;if(d<best){best=d;n=v}}
+ if(best<2500)seek(n);
+});
+$('clock').oninput=e=>seek(+e.target.value);
+$('timing').oninput=()=>display(courses.length);
+$('compare').onchange=$('follow').onchange=draw;
+[...courses.map(c=>c.id==='loop'?c.title:c.theme),'换墙实验'].forEach((s,i)=>button('maps',s,()=>{$('follow').checked=false;display(i)}));
+['过早','合适','过晚'].forEach((s,i)=>button('trials',s,()=>{$('timing').value=[8,14,29][i];display(courses.length)}));
+window.addEventListener('resize',draw);
+display(location.hash==='#transfer'?courses.length:Math.max(0,courses.findIndex(c=>'#'+c.id===location.hash)));
+</script>
+</html>
