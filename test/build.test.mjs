@@ -69,7 +69,10 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.match(html,/<title>Run Your Way<\/title>/);
   assert.match(html,/<h1[^>]*>Run Your Way<\/h1>/);
   assert.doesNotMatch(html,/天隙|失落之境|mapCaption/);
-  assert.deepEqual([...html.matchAll(/<select name="([^"]+)"/g)].map(match=>match[1]),['touchWallMode','quality']);
+  assert.deepEqual([...html.matchAll(/<select name="([^"]+)"/g)].map(match=>match[1]),['touchWallMode','skin','quality']);
+  for(const name of ['角色皮肤','驾驶员','忍者','游侠','点赞或投币'])assert.ok(html.includes(name));
+  assert.ok(html.includes('选择角色')&&html.includes('默认角色')&&html.includes('验证并选用'));
+  assert.doesNotMatch(html,/portrait-default/);
   assert.ok(html.includes('智能跑墙')&&html.includes('经典跑墙'));
   assert.ok(html.includes('跑墙视角回正')&&html.includes('操作指南'));
   assert.ok(html.includes('<kbd>空格</kbd></dt><dd>跳跃</dd>'));
@@ -87,7 +90,10 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.match(html,/UklGR/);
   assert.doesNotMatch(html,/跑姿预览|游戏步频|动画原速|previewFrame|\.fbx\b|\/Downloads\//i);
   for(const name of ['ch36.bin','running.bin','ch36-diffuse.webp','ch36-normal.webp',
-        'wall-grip.wav','strand-splash.wav','monument-rain.wav','mall-crowd.mp3','mall-tile.webp','mall-plaster.webp','mall-towers.webp',
+        'ch15.bin','ch15-diffuse.webp','ch15-emissive.webp','portrait-driver.webp',
+        'ch24.bin','ch24-diffuse.webp','portrait-ch24.webp',
+        'akai.bin','akai-diffuse.webp','portrait-akai.webp',
+        'wall-grip.wav','pilot-fx.wav','strand-splash.wav','monument-rain.wav','mall-crowd.mp3','mall-tile.webp','mall-plaster.webp','mall-towers.webp',
         'summer-cicadas.mp3','summer-laughter.mp3','summer-flats.webp','summer-leaves.webp','summer-asphalt.webp',
         'summer-brick.webp','summer-cement.webp','summer-pinwheel-paper.wav','summer-pinwheel-snap.wav',
         'music-dreamscape.mp3','music-waves.mp3','music-piano.mp3']){
@@ -112,7 +118,7 @@ test('production bundle embeds all game assets and strips visual debug tools',as
 
 test('packaged movement and gate sounds use local PCM files with natural tails',async()=>{
   const keys=['step0','step1','step2','step3','step4','step5','jump','wall-grip','pass','sea','slide','strand-splash',
-    'summer-pinwheel-paper','summer-pinwheel-snap'];
+    'summer-pinwheel-paper','summer-pinwheel-snap','pilot-fx'];
   for(const key of keys){
     const source=await readFile('assets/'+key+'.wav');
     assert.equal(source.subarray(0,4).toString(),'RIFF');

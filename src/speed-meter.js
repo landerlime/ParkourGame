@@ -1,4 +1,5 @@
 import {tune} from './physics.js';
+import {Helmet} from './helmet.js';
 
 // Listen to the simulation's one-shot contacts. A changing speed (including
 // gravity, a slope or a slide) is not by itself a reward.
@@ -6,7 +7,7 @@ const windowSeconds=2.2;
 const shakeSpeed=23; // m/s, displayed as 2300 cm/s
 const edgeStart=1800,edgeMax=2500; // cm/s
 const unit=v=>Math.max(0,Math.min(1,v));
-// The digits, optical stretch and soft focus all use the same rounded speed.
+// Both displays, optical stretch and soft focus sample the same velocity.
 const displaySpeed=p=>p.scramble?Math.max(0,p.vy):p.speed;
 export const edgePower=(p,cm=Math.round(displaySpeed(p)*100))=>cm>=edgeStart&&!p.respawning&&!p.complete?
   Math.round(60+40*unit((cm-edgeStart)/(edgeMax-edgeStart)))/100:0;
@@ -16,14 +17,36 @@ export class SpeedMeter {
     this.blur=0;
     this.reset();
   }
+  setHelmet(enabled,$){
+    if(!!this.helmet===enabled)return;
+    if(enabled)this.clearPulse($);
+    this.helmet=enabled?new Helmet($,edgeStart/100,shakeSpeed):null;
+    $('hud').classList.toggle('helmet',enabled);
+    $('vignette').hidden=enabled;
+    $('speedUnit').textContent=enabled?'m/s':'cm/s';
+  }
   reset(){
+    this.helmet?.recenter();
+    this.clearChain();
+  }
+  clearChain(){
     this.count=0;
     this.last=-Infinity;
     this.start=null;
+    this.reward=null;
+  }
+  clearPulse($){
+    if(!this.active)return;
+    this.active=false;
+    $('speedMeter').style.removeProperty('--glow');
+    $('velocity').style.transform='';
+    $('speedEcho').hidden=true;
+    $('speedRim').hidden=true;
   }
   event(name,p){
     if(name==='fall'||name==='respawn'||name==='bump'||(name==='vault'&&p.lastVault?.grade==='miss')){
-      this.reset();
+      this.clearChain();
+      if(name==='respawn')this.helmet?.recenter();
       return;
     }
     if(name!=='wall'&&name!=='jet'&&
@@ -31,15 +54,21 @@ export class SpeedMeter {
        !(name==='vault'&&p.lastVault?.grade==='perfect'))return;
     this.count=p.time-this.last<=windowSeconds+1e-8?this.count+1:1;
     this.last=p.time;
+    // Snapshot this contact. The simulation retains its previous bonus on
+    // vaults and boost pads, neither of which pays a fixed velocity delta.
+    const amount=name==='wall'?tune.wallBoost:
+      name==='jump'||name==='slide'?p.bonus.amount:null;
+    this.reward={name,cm:amount==null?null:Math.round(amount*100)};
     // Multiple rewards before the next draw share one flash.
     this.start=null;
   }
-  draw(p,settings,$){
+  draw(p,settings,$,dt=0){
     // Share the rounded reading with the edge effect, even with the digits off.
     // Only a front climb uses vertical speed. Sliding down reads zero.
     const speed=displaySpeed(p);
     const cm=Math.round(speed*100);
-    const blur=settings.speedBlur===false?0:edgePower(p,cm);
+    // The helmet retains View's optical stretch without the CSS blur layer.
+    const blur=this.helmet||settings.speedBlur===false?0:edgePower(p,cm);
     if(blur!==this.blur){
       const edge=$('speedBlur');
       if(!blur||!this.blur)edge.className=blur?'active':'';
@@ -48,28 +77,23 @@ export class SpeedMeter {
     }
     const meter=$('speedMeter');
     meter.hidden=!settings.speedometer;
-    if(meter.hidden){this.reset();return}
+    if(meter.hidden&&!this.helmet){this.reset();return}
+    if(this.last!==-Infinity&&(p.time-this.last>windowSeconds||p.ground&&p.speed<.1))this.clearChain();
+    // Animation uses play time, so opening the pause menu freezes the pulse.
+    if(this.last!==-Infinity&&this.start===null)this.start=p.time;
+    if(this.helmet){
+      const remaining=unit(1-(p.time-this.last)/windowSeconds);
+      return this.helmet.draw(p,dt,settings.motion,speed,this,remaining);
+    }
     const value=String(cm);
     const digits=$('velocity'),echo=$('speedEcho');
     if(digits.textContent!==value)digits.textContent=value;
-    if(this.last!==-Infinity&&(p.time-this.last>windowSeconds||p.ground&&p.speed<.1))this.reset();
-    // Animation uses play time, so opening the pause menu freezes the pulse.
-    if(this.last!==-Infinity&&this.start===null)this.start=p.time;
     const age=this.start===null?Infinity:p.time-this.start;
     // The current reading controls every amplitude, even with no fresh hit.
     const power=unit((speed-tune.ground)/(shakeSpeed-tune.ground));
     const fast=speed>=shakeSpeed&&!p.respawning;
     const duration=.32+.13*power;
-    if(!fast&&age>=duration+.16){
-      if(this.active){
-        this.active=false;
-        meter.style.removeProperty('--glow');
-        digits.style.transform='';
-        echo.hidden=true;
-        $('speedRim').hidden=true;
-      }
-      return;
-    }
+    if(!fast&&age>=duration+.16)return this.clearPulse($);
     this.active=true;
     // Light the small numerals first, then draw a translucent impression
     // back into them. The two layers share the same live reading at impact.

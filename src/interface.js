@@ -4,6 +4,7 @@ import {score} from './music.js';
 import {showRanks} from './rank-view.js';
 import {clockIcon} from './unlock-view.js';
 import {layoutEditor} from './touch-layout.js';
+import {canEquip,skinNames} from './skins.js';
 export const $=id=>document.getElementById(id);
 const primary=(action,t)=>`<button class="primary" data-do="${action}">${t}</button>`;
 const minor=(action,t)=>`<button class="minor" data-do="${action}">${t}</button>`;
@@ -11,7 +12,7 @@ const line=(action,t,key)=>`<button class="lineBtn" data-do="${action}">${t}<spa
 const cmPerSecond=speed=>Math.round(speed*100);
 const optLabel={
   touchSensX:'水平灵敏度',touchSensY:'垂直灵敏度',touchAccel:'转向加速',autoRun:'自动奔跑',leftJump:'左手跳跃键',haptics:'触感反馈',
-  sens:'视角灵敏度',fov:'垂直视野',motion:'镜头晃动',wallAlign:'跑墙视角回正',quality:'画质',crosshair:'圆点准星',speedometer:'底部速度表',speedBlur:'高速虚化',limbs:'第一人称动作',ghost:'个人最佳影子',invert:'反转纵向视角',volume:'音效音量',music:'音乐音量'
+  sens:'视角灵敏度',fov:'垂直视野',motion:'镜头晃动',wallAlign:'跑墙视角回正',quality:'画质',crosshair:'圆点准星',speedometer:'速度表',speedBlur:'高速拉伸 / 虚化',limbs:'第一人称动作',ghost:'个人最佳影子',invert:'反转纵向视角',volume:'音效音量',music:'音乐音量'
 };
 const range=(id,value,min,max,step,unit='')=>`<label class="setting"><span>${optLabel[id]}</span><input type="range" min="${min}" max="${max}" step="${step}" name="${id}" value="${value}"><output id="out-${id}" data-unit="${unit}">${format(value,unit)}</output></label>`;
 const format=(v,u)=>u==='%'?Math.round(v*100)+'%':u==='°'?v+'°':Number(v).toFixed(2);
@@ -55,13 +56,26 @@ const guide=`<dl class="guide">
   <dt><kbd>Esc / P</kbd></dt><dd>暂停 / 继续</dd>
   <dt><kbd>M</kbd></dt><dd>切换静音</dd>
 </dl>`;
+export function updateSkinOption(page){
+  const select=$('content').querySelector('select[name=skin]');
+  if(!select)return;
+  for(const option of select.options){
+    const id=option.value;
+    option.disabled=!canEquip(page.gate.access,id);
+    option.textContent=skinNames[id]+(option.disabled?' · 待解锁':id==='pilot'?' · 头盔 HUD':'');
+  }
+  select.value=page.activeSkin;
+}
 export function displayModal(page,type){
   const s=page.settings,p=page.player;
   page.refreshRanks=null;
   let content='',title='';
   if(type==='options'){
     title='游戏设置';
-    content=(page.controls.touch?touchSettings(s,page.haptics.supported):range('sens',s.sens,.25,3,.05))+
+    content=`<label class="setting"><span>角色皮肤</span><select name="skin">
+      ${Object.entries(skinNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
+    </select></label>`+
+      (page.controls.touch?touchSettings(s,page.haptics.supported):range('sens',s.sens,.25,3,.05))+
       range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+
@@ -82,6 +96,8 @@ export function displayModal(page,type){
       +line('restart','重新开始',page.controls.touch?'':'R')+line('help','操作指南','')+line('options','游戏设置','')+minor('menu','返回主菜单');
   } else if(type==='ranks'){
     title='排行榜';
+  } else if(type==='characters'){
+    title='选择角色';
   } else if(type==='unlock'){
     title='解锁地图';
   } else if(type==='comingSoon'){
@@ -105,6 +121,10 @@ export function displayModal(page,type){
   $('heading').textContent=title;
   $('content').innerHTML=content;
   $('dialog').scrollTop=0;
+  if(type==='characters'){
+    page.showCharacters($('content'));
+    return;
+  }
   if(type==='unlock'){
     page.gate.show($('content'),page.modalMap);
     $('close').focus({preventScroll:true});
@@ -112,6 +132,7 @@ export function displayModal(page,type){
   }
   if(type==='ranks')page.refreshRanks=showRanks($('content'),page.ranks,chapter.id,page.localTimes());
   if(type==='options'){
+    updateSkinOption(page);
     for(const el of $('content').querySelectorAll('input,select')){
       el.addEventListener('input',()=>{
         const out=$('out-'+el.name);
@@ -176,7 +197,7 @@ export function plungeOpacity(p){
   return p.respawning?Math.max(depth,smooth(respawnDelay,.10,p.respawning)):depth;
 }
 
-export function hud(page,p=page.player){
+export function hud(page,p=page.player,dt=0){
   const crosshair=$('crosshair');
   const mark=p.respawning?'':p.wall?(p.wall.side<0?'wall-left':'wall-right'):
     p.action==='run'||p.action==='max'||p.action==='slide'?'on-ground':'';
@@ -193,7 +214,7 @@ export function hud(page,p=page.player){
       }).join('');
     }
   }
-  page.meter.draw(p,page.settings,$);
+  page.meter.draw(p,page.settings,$,dt);
   const shade=plungeOpacity(p);
   if(shade||p.respawning||page.falling){
     const flash=$('flash');

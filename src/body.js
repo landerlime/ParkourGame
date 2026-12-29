@@ -165,7 +165,9 @@ export class Body {
       const back=Math.max(.49,-pelvis.y-.22);
       rig.place('Spine',pelvis.clone().add(V(0,.135,back*.32)),rotation(.62,0,0));
       rig.place('Spine1',pelvis.clone().add(V(0,.269,back*.71)),rotation(.87,0,0));
-      rig.place('Spine2',pelvis.clone().add(V(0,.39,back)),rotation(.96,0,0));
+      // The suit's waist seam is lower than the default torso cut.
+      const tuck=rig.model.fit.tuck;
+      rig.place('Spine2',pelvis.clone().add(V(0,.39+tuck,back+tuck)),rotation(.96,0,0));
     }
     for(const side of this.sides){
       const {s,name,contact}=side;
@@ -210,7 +212,10 @@ export class Body {
       const drop=(side.drop||0)*plant;
       const normal=V(-(side.gradeX||0)*plant,1,(side.gradeZ||0)*plant).normalize();
       const soleTurn=Q().setFromUnitVectors(Y,normal);
-      const foot=rotation((pose.pitch-(tucked?.21:.49)*lift)*m,
+      // Keep the taller boot below the sightline. Tip its toe back up
+      // when the heel is forced toward the seat by a sill.
+      const boot=rig.model.name==='Ch15'&&!tucked?-.4+.55*smooth(0,.18,fold):0;
+      const foot=rotation((pose.pitch+boot-(tucked?.21:.49)*lift)*m,
         -s*.012*(1-m)+pose.yaw*m,(pose.roll+wave)*m,'ZXY');
       if(runWeight)foot.slerp(track.rotation,runWeight);
       foot.premultiply(soleTurn);
@@ -252,7 +257,9 @@ export class Body {
         ankle.set(.164*s,y,z+(1-clear)*Math.max(0,-face.gap-front+.012-z));
       }else{
         const low=contactPatch(side,normal,foot,flex);
-        const ground=-eye+drop+(.008-low)/normal.y;
+        // The ninja's extended heel crosses the slope break a little sooner.
+        const clearance=rig.model.name==='Ch24'?.009:.008;
+        const ground=-eye+drop+(clearance-low)/normal.y;
         // The running clip includes a flight phase and a flexing toe joint.
         if(p.ground)ankle.y=ground+runWeight*Math.max(0,track.position.y+low)/normal.y;
         else ankle.y+=drop;
@@ -335,7 +342,8 @@ export class Body {
       const glide=clamp((p.time-p.wall.at)/.233);
       const move=Math.sin(p.stepPhase*.57)*amount;
       const y=Math.min(-.125-.124*glide+move*.026,Math.max(-.55,face.top-.095));
-      side.anchor=V(s*(face.gap-.03),y,-.348+glide*.064);
+      const palm=rig.model.fit.wall;
+      side.anchor=V(s*(face.gap-palm),y,-.348+glide*.064);
       side.turn=V(.41-.28*glide,s*.015,s*1.57);
     }else if(nearWall){
       // Half a cycle apart. The free hand peels off the wall, reaches up
@@ -355,7 +363,8 @@ export class Body {
         peel=peel*(1-brace)+.59*release;
       }
       const y=Math.min(-.243+.27*lift,face.top-.035);
-      side.anchor=V(s*(.213-.043*lift+.022*peel),y,-face.gap+.027+.083*peel);
+      const palm=rig.model.fit.climb;
+      side.anchor=V(s*(.213-.043*lift+.022*peel),y,-face.gap+palm+.083*peel);
       side.turn=V(1.585-.23*peel,s*(.14-.27*peel),s*(.05+.19*peel));
     }else if(onEdge){
       const y=clamp(face.top+.042,-.57,-.115);

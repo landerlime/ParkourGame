@@ -21,7 +21,7 @@ export class Recording {
   }
 }
 
-// Personal-best playback shares Ch36's vertex buffers and running clip.
+// Personal-best playback shares the equipped skin's buffers and running clip.
 // Only the live camera trims the head and chest. The replay has its own
 // independent skeleton, so it can play at a different point in the gait.
 const ghostVertex=`
@@ -45,7 +45,11 @@ const ghostFragment=`
   void main(){
     vec3 N=normalize(n);
     float edge=pow(1.-abs(N.z),2.);
+    #ifdef CLOTHED
+    float cloth=0.;
+    #else
     float cloth=smoothstep(.78,.80,height)*(1.-smoothstep(1.01,1.02,height));
+    #endif
     vec3 c=mix(vec3(.71,.75,.70),vec3(.96,.934,.88),cloth);
     gl_FragColor=vec4(c*(.88+.12*N.y+.16*edge),opacity*(.25+.23*edge+.18*cloth));
   }`;
@@ -56,10 +60,11 @@ const zero=V();
 export class Ghost {
   constructor(scene,model) {
     const material=new THREE.ShaderMaterial({vertexShader:ghostVertex,fragmentShader:ghostFragment,
+      defines:{CLOTHED:model.name!=='Ch36'},
       uniforms:{opacity:{value:0}},transparent:true,depthWrite:false});
     this.rig=new Character(model);
     this.pivot=this.rig.mesh('full',material);
-    this.pivot.name='Personal best / Ch36';
+    this.pivot.name='Personal best / '+model.name;
     this.pivot.visible=false;
     scene.add(this.pivot);
   }
@@ -104,7 +109,11 @@ export class Ghost {
     const f=smooth(.58,2.2,dist)*(1-smooth(50,90,dist));
     if(f<.01)return;
     this.pivot.visible=true;
-    this.pivot.position.set(x,y,-z);
+    // The boots extend below the barefoot animation's ankle reference.
+    // In first person Body solves the sole contact against the terrain.
+    const {sole,slideSole}=this.rig.model.fit;
+    const lift=sole+(slideSole-sole)*low;
+    this.pivot.position.set(x,y+lift,-z);
     const turn=(B[3]-A[3])*.01;
     this.pivot.rotation.y=-A[3]*.01-Math.atan2(Math.sin(turn),Math.cos(turn))*(t-i);
     this.pivot.material.uniforms.opacity.value=f;

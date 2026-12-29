@@ -14,7 +14,7 @@
 </head>
 <body data-mode="menu">
   <canvas id="world" tabindex="-1" aria-label="Run Your Way，第一人称跑酷"></canvas>
-  <div class="vignette"></div>
+  <div class="vignette" id="vignette"></div>
   <div id="shade"></div>
   <div id="flash"></div>
   <section id="boot" aria-label="加载地图">
@@ -40,6 +40,12 @@
         <button data-open="options">游戏设置</button>
       </nav>
     </div>
+    <button id="characterBtn" data-open="characters" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8.6 3.5 3.9 5.2 1.4 11l4.9 2.1V21h11.4v-7.9l4.9-2.1-2.5-5.8-4.7-1.7c-.9 4.5-5.9 4.5-6.8 0Z"/>
+        <path d="M6.3 13V9.5M17.7 13V9.5"/>
+      </svg>选择角色
+    </button>
     <section id="atlas" aria-label="选择关卡">
       <nav id="mapList" aria-label="选择关卡"></nav>
     </section>
@@ -58,6 +64,16 @@
     <div id="speedBlur" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div id="crosshair" hidden aria-hidden="true"></div>
     <div id="summerStatus" hidden aria-hidden="true"></div>
+    <div id="telemetry">
+      <div id="runClock" aria-label="关卡与用时">
+        <span id="courseName"></span><b id="elapsedTime">00.00</b><i>s</i>
+      </div>
+      <div id="chain" hidden>
+        <div class="comboTag"><span>连击</span><b id="comboValue"></b></div>
+        <div class="comboTicks" aria-hidden="true"></div>
+        <div class="bonusLine"><span id="rewardLabel"></span><b id="rewardValue"></b></div>
+      </div>
+    </div>
     <div id="speedMeter" hidden>
       <div id="speedDigits">
         <span id="velocity">0</span>
@@ -65,6 +81,7 @@
         <span id="speedEcho" aria-hidden="true" hidden></span>
       </div>
       <div id="speedUnit">cm/s</div>
+      <div id="speedTrack" aria-hidden="true"></div>
     </div>
     <div id="pauseBtnWrap">
       <button aria-label="重新开始" title="重新开始 R" id="restart">重开</button>

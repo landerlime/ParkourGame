@@ -118,7 +118,7 @@ export class Controls {
     }
     if(this.page.inMenu()&&(k==='ArrowDown'||k==='ArrowUp')){
       e.preventDefault();
-      const buttons=[...document.querySelectorAll('.choices button:not([hidden])')];
+      const buttons=[...document.querySelectorAll('.choices button:not([hidden]),#characterBtn')];
       const index=buttons.indexOf(document.activeElement);
       buttons[index<0?0:(index+(k==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();
       return;

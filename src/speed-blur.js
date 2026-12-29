@@ -3,6 +3,33 @@ import * as THREE from 'three';
 import {edgePower} from './speed-meter.js';
 
 const reach=130; // 13% of the shorter side, shared by the mask and the lens.
+const shockSeconds=.75;
+
+const glowWidth=.028; // fraction of the short side, measured in from each edge
+
+// The existing eight triangles provide a continuous gradient, including
+// the corners. Use just their outer strip, with no streaks or frame copy.
+function edgeGlow(geometry){
+  const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
+    transparent:true,depthTest:false,depthWrite:false,
+    uniforms:{band:{value:new THREE.Vector2()},strength:{value:0}},
+    vertexShader:`
+      uniform vec2 band;
+      varying float rim;
+      void main(){
+        rim=position.z;
+        gl_Position=vec4(position.xy*(1.-(1.-rim)*band),0.,1.);
+      }`,
+    fragmentShader:`
+      uniform float strength;
+      varying float rim;
+      void main(){
+        gl_FragColor=vec4(.20,.62,1.,strength*rim*rim);
+      }`
+  }));
+  mesh.frustumCulled=false;
+  return mesh;
+}
 
 // Cosine falloff has a flat tangent at both the screen edge and the clear
 // interior. Apply it AFTER feathering the contour, so no blur leaks past it.
@@ -107,6 +134,51 @@ export class SpeedLens {
         }`
     }));
     this.mesh.frustumCulled=false;
+    this.resetShock();
+  }
+  resetShock(p){
+    this.shock=-1;
+    this.armed=!p||!edgePower(p);
+  }
+  // Run on the physics clock so frame drops cannot miss a short crossing.
+  // Equipping at speed or resuming a run is not a new acceleration.
+  tickPilot(p){
+    if(!p.started||p.complete||p.respawning){
+      this.resetShock();
+      return false;
+    }
+    if(this.shock>=0){
+      const phase=(p.time-this.shockAt)/shockSeconds;
+      this.shock=phase>=1-1e-8?-1:phase;
+    }
+    if(!edgePower(p)){
+      if(p.scramble||p.speed<17)this.armed=true;
+      return false;
+    }
+    if(!this.armed)return false;
+    this.armed=false;
+    if(this.shock>=0)return false;
+    this.shockAt=p.time;
+    this.shock=0;
+    return true;
+  }
+  prepareShock(){
+    return this.glow??=edgeGlow(this.mesh.geometry);
+  }
+  drawShock(renderer,camera){
+    if(this.shock<0)return;
+    const mesh=this.prepareShock();
+    const {width:w,height:h}=renderer.domElement;
+    const {band,strength}=mesh.material.uniforms;
+    const size=2*Math.min(w,h)*glowWidth;
+    band.value.set(size/w,size/h);
+    const {smoothstep}=THREE.MathUtils;
+    const fade=smoothstep(this.shock,0,.24)*(1-smoothstep(this.shock,.24,1));
+    strength.value=fade*(this.reduced.matches?.065:.13);
+    const auto=renderer.autoClear;
+    renderer.autoClear=false;
+    try{renderer.render(mesh,camera)}
+    finally{renderer.autoClear=auto}
   }
   draw(renderer,camera,p,dt,disabled){
     if(disabled||this.reduced.matches||p.complete||p.respawning||p.started===false){

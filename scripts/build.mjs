@@ -1,5 +1,5 @@
 import {existsSync} from 'node:fs';
-import {build} from 'esbuild';
+import {build,transform} from 'esbuild';
 import {readFile,mkdir,writeFile,rm} from 'node:fs/promises';
 import {zipSync,strToU8,unzipSync} from 'fflate';
 import {fileURLToPath} from 'node:url';
@@ -13,12 +13,15 @@ const options=(dev,web)=>({
   define:{__STRAND_CRY__:JSON.stringify(existsSync('assets/strand-cry.wav')),__DEV__:JSON.stringify(dev),__WEB__:JSON.stringify(web)}
 });
 async function page(){
-  const [template,css,three,fflate]=await Promise.all([
+  const [template,css,three,fflate,digits]=await Promise.all([
     readFile('src/page.html','utf8'),readFile('src/style.css','utf8'),
-    readFile('node_modules/three/LICENSE','utf8'),readFile('node_modules/fflate/LICENSE','utf8')
+    readFile('node_modules/three/LICENSE','utf8'),readFile('node_modules/fflate/LICENSE','utf8'),
+    readFile('assets/relay-display.woff2','base64')
   ]);
   const license='/*! Three.js\n'+three+'\nfflate\n'+fflate+'\n*/\n';
-  return {html:template.replace('/*STYLE*/',()=>css),license};
+  const style=css.replace('../assets/relay-display.woff2','data:font/woff2;base64,'+digits);
+  const {code}=await transform(style,{loader:'css',minifyWhitespace:true,charset:'utf8'});
+  return {html:template.replace('/*STYLE*/',()=>code),license};
 }
 
 // Load the SDK in the Toy package's head without blocking the game.

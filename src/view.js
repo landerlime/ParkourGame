@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import {viewport} from './viewport.js';
 import { Body } from './body.js';
+import { Ghost } from './ghost.js';
 import {cameraMotion} from './motion.js';
 import {SpeedLens} from './speed-blur.js';
-import { decodeCh36 } from './character.js';
+import { decodeRunner } from './character.js';
 import runnerBytes from '../assets/ch36.bin';
 import runClip from '../assets/running.bin';
 import runnerColor from '../assets/ch36-diffuse.webp';
 import runnerDetail from '../assets/ch36-normal.webp';
+import pilotBytes from '../assets/ch15.bin';
+import pilotColor from '../assets/ch15-diffuse.webp';
+import pilotLights from '../assets/ch15-emissive.webp';
+import ch24Color from '../assets/ch24-diffuse.webp';
+import akaiColor from '../assets/akai-diffuse.webp';
 import {binary} from './media.js';
 import { noiseTexture, random } from './geometry.js';
 import {clamp,rainAmount,smooth,chapter,pass} from './level.js';
@@ -163,11 +169,23 @@ function texture(url){
   return textures.get(url);
 }
 
-export async function loadRunner(){
-  const [diffuse,normal,mesh,clip]=await Promise.all([
-    texture(runnerColor),texture(runnerDetail),binary(runnerBytes),binary(runClip)
+// Keep the shared motion and original pair available offline. Only decode
+// the two additional meshes and their textures the first time they're worn.
+let motion;
+const running=()=>motion??=binary(runClip).catch(error=>{motion=null;throw error});
+const additional={
+  ch24:[()=>import('../assets/ch24.bin'),ch24Color],
+  akai:[()=>import('../assets/akai.bin'),akaiColor]
+};
+export async function loadRunners(){
+  const [diffuse,normal,mesh,clip,color,emissive,armor]=await Promise.all([
+    texture(runnerColor),texture(runnerDetail),binary(runnerBytes),running(),
+    texture(pilotColor),texture(pilotLights),binary(pilotBytes)
   ]);
-  return {...decodeCh36(mesh,clip),diffuse,normal};
+  return {
+    default:{...decodeRunner(mesh,clip),diffuse,normal},
+    pilot:{...decodeRunner(armor,clip),diffuse:color,emissive}
+  };
 }
 
 const years=()=>import('./maps/years-view.js');
@@ -219,7 +237,7 @@ function lightTexture(pixels,volume=false){
 }
 
 export class View {
-  constructor(canvas,model,noise) {
+  constructor(canvas,models,noise) {
     this.ren=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
     this.ren.autoClear=true;
     this.ren.info.autoReset=false;
@@ -234,11 +252,37 @@ export class View {
       mirrorFloor:{value:-1000},shops:{value:null},floorTile:{value:null},plaster:{value:null},apartments:{value:null},
       height:{value:800},afterBell:{value:false},irradiance:{value:null},castMap:{value:null},sunView:{value:new THREE.Matrix4()},
       directLight:{value:new THREE.Vector3()}};
-    this.body=new Body(un,model,null);
+    this.models=models;
+    this.runners=new Map();
     this.speedLens=new SpeedLens();
     this.frames=0;this.blend=1;
     this.scale=1;
     this.resize();
+  }
+  async prepareSkin(skin){
+    const [load,color]=additional[skin];
+    const [mesh,diffuse,clip]=await Promise.all([
+      load().then(module=>binary(module.default)),texture(color),running()
+    ]);
+    this.models[skin]={...decodeRunner(mesh,clip),diffuse};
+  }
+  equip(skin){
+    if(this.skin===skin)return;
+    // A carried pinwheel lives in the old body's scene and uses its light.
+    // draw() will reattach it to the new hand without changing inventory.
+    this.carry?.dispose();this.carry=null;
+    if(this.ghost)this.ghost.pivot.visible=false;
+    const model=this.models[skin];
+    if(!this.runners.has(skin)){
+      this.runners.set(skin,{body:new Body(this.un,model,this.volume),ghost:new Ghost(this.scene,model)});
+      // Start compiling on selection so the first crossing stays in sync.
+      if(skin==='pilot')this.ren.compileAsync(this.speedLens.prepareShock(),this.cam);
+    }
+    const {body,ghost}=this.runners.get(skin);
+    this.skin=skin;
+    this.body=body;this.ghost=ghost;
+    body.volume=this.volume;
+    body.reset();
   }
   buildWorld(data,materials){
     const un=this.un;
@@ -315,17 +359,18 @@ export class View {
     this.world.add(sky);
     this.scene.add(this.world);
   }
-  async warmUp(materials,model){
+  async warmUp(materials,first){
     // Shader compilation and texture transfers can overlap. In particular,
     // don't leave all the campus scans or the runner's skin for one draw.
     const {ren,un}=this;
     const programs=[ren.compileAsync(this.scene,this.cam)];
     if(this.backdrop)programs.push(ren.compileAsync(this.backdrop.mesh,this.cam));
     const uploads=[un.irradiance.value,...this.layouts.map(l=>l.atlas),un.signs.value,...Object.values(materials.maps)];
-    if(model){
+    if(first){
+      const model=this.models[this.skin];
       programs.push(ren.compileAsync(this.speedLens.mesh,this.cam));
       programs.push(ren.compileAsync(this.body.scene,this.body.camera));
-      uploads.push(un.grain.value,model.diffuse,model.normal);
+      uploads.push(un.grain.value,model.diffuse,model.normal??model.emissive);
     }
     let start=performance.now();
     for(const tex of uploads){
@@ -500,5 +545,6 @@ export class View {
     this.ren.render(this.scene,cam);
     this.speedLens.draw(this.ren,cam,p,dt,home||settings.speedBlur===false);
     if(posed)this.body.draw(this.ren);
+    if(!home&&this.skin==='pilot')this.speedLens.drawShock(this.ren,cam);
   }
 }

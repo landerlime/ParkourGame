@@ -1,7 +1,7 @@
-import {View,loadRunner,loadMaterials} from './view.js';
+import {View,loadRunners,loadMaterials} from './view.js';
 import {lightAt} from './lighting.js';
 import {Runner, DT} from './physics.js';
-import {Ghost,Recording} from './ghost.js';
+import {Recording} from './ghost.js';
 import {ReplayRecorder,courseKey,openReplay} from './replay.js';
 import {ReplayPlayer,bindReplayControls} from './replay-player.js';
 import {BestStore,replayBytes} from './replay-store.js';
@@ -9,6 +9,8 @@ import {replayBridge} from './replay-bridge.js';
 import {ToyRanks,rankError} from './rank-service.js';
 import {boardFor} from './rank-score.js';
 import {ChapterGate} from './unlock-view.js';
+import {CharacterSelect} from './character-select.js';
+import {canEquip,skinNames} from './skins.js';
 import {installToySafeArea} from './toy-safe-area.js';
 import {Foley,prepareAudio} from './foley.js';
 import {SpeedMeter} from './speed-meter.js';
@@ -19,7 +21,7 @@ import {TouchHaptics} from './touch-haptics.js';
 import {bindViewport,viewport} from './viewport.js';
 import {clamp,rainAmount,selectLevel,chapter} from './level.js';
 import {maps,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
-import {$,displayModal,say,updateAudio,updateRecord,screenButton,hud,plungeOpacity} from './interface.js';
+import {$,displayModal,say,updateAudio,updateRecord,updateSkinOption,screenButton,hud,plungeOpacity} from './interface.js';
 import {SceneCache,prepareScene} from './scene-cache.js';
 import {showLoading,progress,reveal,hideLoading,failed} from './loading.js';
 
@@ -31,7 +33,7 @@ const storage={
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
   touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
-  crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,speedBlur:true,
+  crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,skin:'default',speedBlur:true,
   quality:matchMedia('(pointer: coarse)').matches?0:1,volume:.7,music:.45,muted:false,limbs:true,ghost:false,invert:false};
 const settings={...defaults};
 const knownSetting=key=>Object.prototype.hasOwnProperty.call(defaults,key);
@@ -39,6 +41,7 @@ const saved=storage.read('preferences')||{};
 for(const [key,initial] of Object.entries(defaults)){
   const val=saved[key];
   if(key==='crosshairColor'&&!/^#[0-9a-f]{6}$/i.test(val))continue;
+  if(key==='skin'&&!Object.prototype.hasOwnProperty.call(skinNames,val))continue;
   if(typeof val===typeof initial)settings[key]=val;
 }
 // Carry the old shared sensitivity over to mobile on first use.
@@ -71,7 +74,8 @@ const page={
   },
   mode:'menu',modal:'',settings,record:false,
   best:null,loading:false,replay:null,capture:null,
-  view:null,controls:null,player:null,ghost:null,tape:null,foley:new Foley(),meter:new SpeedMeter(),
+  view:null,controls:null,player:null,tape:null,foley:new Foley(),meter:new SpeedMeter(),
+  get ghost(){return this.view.ghost},
   inMenu(){return !this.loading&&this.mode==='menu'&&!this.modal},
   playable(){return !this.loading&&this.mode==='run'&&!this.modal},
   cycle(dir){
@@ -136,7 +140,7 @@ const page={
       });
       // All work must settle before a failed switch can hand control back.
       // Otherwise a late response could mutate the next selection.
-      const graphics=[scene,loadMaterials(m.id),first?loadRunner():null];
+      const graphics=[scene,loadMaterials(m.id),first?loadRunners():null];
       prepareAudio(m.id);
       const pending=Promise.allSettled(graphics);
       if(first&&!settings.muted&&(settings.volume||settings.music)){
@@ -146,12 +150,12 @@ const page={
       const jobs=await pending;
       const problem=jobs.find(job=>job.status==='rejected');
       if(problem)throw problem.reason;
-      const [data,materials,model]=jobs.map(job=>job.value);
+      const [data,materials,models]=jobs.map(job=>job.value);
       progress('正在准备画面',.82);
       await new Promise(requestAnimationFrame);
       replacing=true;
       if(first){
-        this.boot(model,data.noise);
+        this.boot(models,data.noise);
         delete data.noise;
         await new Promise(requestAnimationFrame);
       }else{
@@ -165,7 +169,7 @@ const page={
       this.best=best;
       this.sync();
       await new Promise(requestAnimationFrame);
-      await this.view.warmUp(materials,model);
+      await this.view.warmUp(materials,first);
       progress('正在绘制首帧',.94);
       await new Promise(requestAnimationFrame);
       this.view.draw(this.player,0,true,settings);
@@ -194,7 +198,9 @@ const page={
   },
   set(key,v){
     if(!knownSetting(key))return;
+    if(key==='skin'&&!canEquip(this.gate.access,v))return;
     settings[key]=v;
+    if(key==='skin')this.equip();
     if((key==='volume'||key==='music')&&v>0)settings.muted=false;
     if(key==='quality')this.view.quality(v);
     if(key==='haptics'&&!v)this.haptics.stop();
@@ -223,6 +229,50 @@ const page={
     updateRecord(best);
     $('watchBest').classList.toggle('available',!!best?.replay);
   },
+  get activeSkin(){
+    // Local preferences record a choice, never proof of a Toy interaction.
+    return canEquip(this.gate.access,settings.skin)?settings.skin:'default';
+  },
+  pendingSkins:new Set(),
+  async loadSkin(id){
+    this.pendingSkins.add(id);
+    try{
+      await this.view.prepareSkin(id);
+    }catch{
+      if(this.activeSkin===id){
+        this.set('skin','default');
+        say('角色载入失败，请重试');
+      }
+    }finally{
+      this.pendingSkins.delete(id);
+    }
+    // Loading may outlive the dialog, a later choice or an account switch.
+    if(this.activeSkin===id)this.equip();
+    this.characters?.render(this.characters.busy);
+  },
+  equip(){
+    if(!this.view)return;
+    const id=this.activeSkin;
+    const skin=this.view.models[id]?id:'default';
+    if(skin!==id&&!this.pendingSkins.has(id))this.loadSkin(id);
+    const changed=this.view.skin!==skin;
+    if(changed)this.needsDraw=true;
+    this.view.equip(skin);
+    this.foley.setPilot(skin==='pilot');
+    if(changed||!this.playable())this.cancelShock();
+    // SRP v1 recordings have speed but no chain bonuses or full combo history.
+    this.meter.setHelmet(skin==='pilot'&&this.mode==='run',$);
+    if(this.modal==='options')updateSkinOption(this);
+  },
+  cancelShock(){
+    if(this.view.speedLens.shock>=0)this.needsDraw=true;
+    this.view.speedLens.resetShock(this.player);
+    this.foley.stopTrack('blast');
+  },
+  showCharacters(root){
+    this.characters=new CharacterSelect(this,root);
+    this.characters.open();
+  },
   sync(){
     this.accessRequest=null;
     this.syncMusic();
@@ -231,6 +281,7 @@ const page={
     $('home').hidden=!home;
     $('utilities').hidden=!home;
     $('hud').hidden=home||!!this.modal;
+    this.equip();
     $('watchBar').hidden=!this.replay;
     $('crosshair').hidden=!(this.playable()||this.replay)||!settings.crosshair;
     $('crosshair').style.backgroundColor=settings.crosshairColor;
@@ -243,6 +294,7 @@ const page={
       this.falling=false;
     }
     this.haptics.stop();
+    this.characters=null;
     displayModal(this,this.modal);
     this.setTouch();
   },
@@ -283,6 +335,7 @@ const page={
     this.mode='run';this.modal='';
     this.foley.stopTrack('cry');
     this.meter.reset();this.player.newRun();this.tape=new Recording();this.capture=new ReplayRecorder();this.record=false;
+    this.cancelShock();
     this.view.blend=0;this.view.body.reset();
     this.foley.unlock();
     this.controls.clear();this.sync();say('');
@@ -313,6 +366,11 @@ const page={
   },
   escape(){
     if(this.replay){this.menu();return}
+    if(this.modal==='characters'){
+      this.modal='';this.sync();
+      document.querySelector('[data-open=characters]').focus({preventScroll:true});
+      return;
+    }
     if(this.modal==='layout')return this.open('options');
     if(this.modal==='unlock'||this.modal==='comingSoon'){
       const failure=$('dialog').querySelector('.unlockFailure[open]');
@@ -347,6 +405,7 @@ const page={
     this.capture?.event(name,n);
     this.meter.event(name,p);
     this.foley.event(name,n,p);
+    if(name==='fall'||name==='respawn')this.cancelShock();
     if(this.controls?.touch&&settings.haptics&&this.playable())this.haptics.event(name,n,p);
     if(name==='save'&&chapter.checkpoints)say('已解锁复活点',1100);
     if(name==='respawn')this.controls.clear();
@@ -409,7 +468,14 @@ const page={
     if(!home&&!this.modal&&!this.frozen){
       this.acc+=dt;
       while(this.acc>=DT&&!this.modal){
+        const phase=p.climbPhase;
         p.tick(this.controls.read());
+        if(this.view.skin==='pilot'){
+          if(this.view.speedLens.tickPilot(p))this.foley.boom();
+          // The climbing animation plants a new gauntlet every half cycle.
+          if(p.action==='climb'&&Math.floor(2*p.climbPhase)>Math.floor(2*phase))
+            this.foley.climbStep(Math.floor(2*p.climbPhase),p.time);
+        }
         this.acc-=DT;
         this.tape.tick(p);
         this.capture.tick(p,settings);
@@ -423,7 +489,7 @@ const page={
       if(!this.modal||this.needsDraw||home||(chapter.pinwheels||chapter.finale)&&p.complete){
         this.view.draw(p,dt,home,settings);this.needsDraw=false;
       }
-      if(!home&&!this.modal)hud(this);
+      if(!home&&!this.modal)hud(this,p,dt);
     }
     requestAnimationFrame(t=>this.frame(t));
   },
@@ -438,7 +504,7 @@ const page={
     }
     if(__DEV__&&playtest){
       // No Toy account checks, first-clear prompt or cloud writes in this mode.
-      this.gate={access:{status:()=>'playable',firstFinish:()=>false}};
+      this.gate={access:{status:()=>'playable',firstFinish:()=>false,driverUnlocked:true,videoUnlocked:true}};
       document.title+=' · 全图测试';
       $('record').querySelector('span').textContent='测试最佳';
       document.querySelector('[data-open=ranks]').textContent='本机成绩';
@@ -446,11 +512,11 @@ const page={
     updateAudio(settings);
     screenButton();
   },
-  boot(model,noise) {
-    this.view=new View(canvas,model,noise);
+  boot(models,noise) {
+    this.view=new View(canvas,models,noise);
+    this.equip();
     this.view.quality(settings.quality);
     this.player=new Runner((e,n)=>this.event(e,n));
-    this.ghost=new Ghost(this.view.scene,model);
     this.controls=new Controls(this);
     bindReplayControls(this);
     $('watchBest').onclick=()=>this.watchBest();

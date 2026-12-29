@@ -24,11 +24,22 @@ export function bodyYaw(p){
   return front?Math.atan2(front.dx,front.dz):p.yaw;
 }
 
-// See scripts/ch36.py. Positions are in metres, facing -Z, with Y up.
+// Metres, facing -Z, Y up. The two color-only skins omit the tangent stream.
+// Palm thickness, the waist cut and sole heights vary with the outfit.
+// These visual offsets never affect the controller or a recorded route.
+const fits={
+  CH36:{name:'Ch36',wall:.030,climb:.027,tuck:0,sole:0,slideSole:0},
+  CH15:{name:'Ch15',wall:.044,climb:.036,tuck:.15,sole:.029,slideSole:.038},
+  CH24:{name:'Ch24',wall:.040,climb:.037,tuck:.06,sole:.007,slideSole:0},
+  AKAI:{name:'Akai',wall:.049,climb:.039,tuck:.15,sole:.004,slideSole:.004}
+};
 // Separate draw ranges share the same buffers and never split a joint.
-export function decodeCh36(bytes,motion){
+export function decodeRunner(bytes,motion){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  if(view.getUint32(0)!==0x43483336)throw Error('Unknown character mesh');
+  const fit=fits[String.fromCharCode(...bytes.subarray(0,4))];
+  if(!fit)throw Error('Unknown character mesh');
+  const {name}=fit;
+  const pilot=name==='Ch15';
   let offset=8+view.getUint32(4,true);
   const {vertices,joints,ranges}=JSON.parse(new TextDecoder().decode(bytes.subarray(8,offset)));
   function take(Type,count){
@@ -41,7 +52,7 @@ export function decodeCh36(bytes,motion){
     position:new THREE.BufferAttribute(Float32Array.from(coords,v=>v/16384),3),
     uv:new THREE.BufferAttribute(take(Uint16Array,vertices*2),2,true),
     normal:new THREE.BufferAttribute(take(Int8Array,vertices*3),3,true),
-    tangent:new THREE.BufferAttribute(take(Int8Array,vertices*4),4,true),
+    ...(pilot||name==='Ch36'?{tangent:new THREE.BufferAttribute(take(Int8Array,vertices*4),4,true)}:{}),
     skinIndex:new THREE.BufferAttribute(take(Uint8Array,vertices*4),4),
     skinWeight:new THREE.BufferAttribute(take(Uint8Array,vertices*4),4,true),
   };
@@ -59,19 +70,24 @@ export function decodeCh36(bytes,motion){
   const parts={full:geometry(0,count)};
   let first=0;
   for(const [name,length] of Object.entries(ranges)){
-    if(name!=='upper')parts[name]=geometry(first,length);
+    if(name!=='upper'&&name!=='torso')parts[name]=geometry(first,length);
     first+=length;
   }
   // On a wall the player can look straight back at a shoulder. Keep the
   // original continuous binding across both armpits and the waist, cutting
   // only at the neck. Reuse the same vertex streams and animation data.
-  const wallIndices=[],pos=attributes.position;
-  const head=i=>pos.getY(i)>1.504&&Math.abs(pos.getX(i))<.092;
-  for(let i=0;i<count;i+=3){
-    const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
-    if(!head(a)&&!head(b)&&!head(c))wallIndices.push(a,b,c);
+  if(ranges.torso){
+    // Headgear and other first-person obstructions follow the torso.
+    parts.wall=geometry(0,count-ranges.upper);
+  }else{
+    const wallIndices=[],pos=attributes.position;
+    const head=i=>pos.getY(i)>1.504&&Math.abs(pos.getX(i))<.092;
+    for(let i=0;i<count;i+=3){
+      const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2);
+      if(!head(a)&&!head(b)&&!head(c))wallIndices.push(a,b,c);
+    }
+    parts.wall=geometry(0,wallIndices.length).setIndex(wallIndices);
   }
-  parts.wall=geometry(0,wallIndices.length).setIndex(wallIndices);
   const rest={};
   for(const [name,point] of Object.entries(joints))rest[name]=new THREE.Vector3(...point);
   // The FBX blends the armpits across the shoulder and chest. In the
@@ -82,14 +98,20 @@ export function decodeCh36(bytes,motion){
   const local=attributes.skinIndex.clone();
   const chest=names.indexOf('Spine2');
   const shoulders=[names.indexOf('LeftShoulder'),names.indexOf('RightShoulder')];
+  const armpit=pilot?1.30:1.34;
   for(let i=0;i<vertices;i++){
     const y=attributes.position.getY(i);
+    // Keep each waist cut behind the camera when looking straight down.
+    // Only the independent leg pass uses these reassigned influences.
+    if(pilot&&y>=1.11&&y<1.17)local.setXYZW(i,chest,chest,chest,chest);
+    if((name==='Akai'||name==='Ch24')&&y>=1.17&&y<1.34&&Math.abs(attributes.position.getX(i))<.25)
+      local.setXYZW(i,chest,chest,chest,chest);
     if(y<1.17)continue;
     const shoulder=shoulders[+(attributes.position.getX(i)>0)];
     for(let j=0;j<4;j++){
       const key=names[local.getComponent(i,j)];
-      if(y<1.34&&/Shoulder|Arm/.test(key))local.setComponent(i,j,chest);
-      if(y>=1.34&&key.startsWith('Spine'))local.setComponent(i,j,shoulder);
+      if(y<armpit&&/Shoulder|Arm/.test(key))local.setComponent(i,j,chest);
+      if(y>=armpit&&key.startsWith('Spine'))local.setComponent(i,j,shoulder);
     }
   }
   for(const g of [parts.left,parts.right,parts.lower])g.setAttribute('skinIndex',local);
@@ -97,9 +119,9 @@ export function decodeCh36(bytes,motion){
   const frames=header.getUint16(4,true),size=header.getUint16(6,true);
   const duration=header.getFloat32(8,true);
   if(header.getUint32(0)!==0x52554e31||size!==Object.keys(rest).length||
-      motion.byteLength!==12+frames*size*14)throw Error('Running clip does not match Ch36');
+      motion.byteLength!==12+frames*size*14)throw Error('Running clip does not match skeleton');
   const samples=new Int16Array(motion.buffer,motion.byteOffset+12,frames*size*7);
-  return {parts,rest,run:{frames,duration,samples,size}};
+  return {name,fit,parts,rest,run:{frames,duration,samples,size}};
 }
 
 const xDir=new THREE.Vector3(1,0,0),zDir=new THREE.Vector3(0,0,1);
@@ -180,7 +202,7 @@ export class Character {
   }
   mesh(part,material){
     const mesh=new THREE.SkinnedMesh(this.model.parts[part],material);
-    mesh.name='Ch36 / '+part;
+    mesh.name=this.model.name+' / '+part;
     // View-space poses are already culled by the controller. A fixed
     // sorting bound avoids CPU-skinning every vertex on the first draw.
     mesh.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,part==='full'?.9:0,0),2.8);

@@ -4,6 +4,11 @@ import {toyRequests,startupDelay} from './toy-requests.js';
 // Each verified interaction owns one cloud key. '*' is an unused credit.
 // A spent credit points to a stable map ID, independent of chapter order.
 export const actions={like:'点赞',coin:'投币',favorite:'收藏',follow:'关注'};
+// Character checks accept spent map credits too. They never spend credits
+// or collect favorites, and only the driver requires an author check.
+export const videoActions=Object.freeze(['like','coin']);
+export const driverActions=Object.freeze([...videoActions,'follow']);
+const characterTarget=id=>id==='driver'||id==='video';
 const kinds=Object.keys(actions);
 const cloudKey=kind=>'ryw_unlock_v1_'+kind;
 const clearKey='ryw_first_finish_v1';
@@ -33,7 +38,7 @@ function call(sdk,name,params){
   return wait(params===undefined?sdk[name]():sdk[name](params));
 }
 
-async function videoActions(send,bvid){
+async function queryVideo(send,bvid){
   const result=await send('getVideoUserActions',{videos:[{bvid}]});
   if(result?.status&&result.status!=='ok')throw issue(result.status);
   const item=result?.items?.find(v=>v?.bvid===bvid);
@@ -63,7 +68,8 @@ export class ChapterAccess{
     this.message='';
     this.pending=this.pendingTarget=this.pendingActive=null;
     this.cleared=null;
-    this.freshUntil=this.savedUntil=this.retryAt=0;
+    this.freshUntil=this.savedUntil=this.videoUntil=this.retryAt=0;
+    this.freshScope='map';
     this.author=null;
   }
   navigate(type,id){
@@ -91,6 +97,8 @@ export class ChapterAccess{
     return entry.value;
   }
   get followed(){return !!this.progress.follow||this.confirmedFollow}
+  get videoUnlocked(){return videoActions.some(kind=>this.progress[kind])}
+  get driverUnlocked(){return driverActions.every(kind=>this.progress[kind])}
   get all(){return kinds.every(kind=>this.progress[kind])}
   get remaining(){return this.all?0:Object.values(this.progress).filter(id=>id==='*').length}
   status(id){
@@ -116,16 +124,23 @@ export class ChapterAccess{
     // A second request while loading an account or saving a credit must
     // observe the completed write before deciding what is still available.
     const session=this.session;
+    const character=characterTarget(targetId);
+    const scope=character?targetId:'map';
+    // Tapping another card during the automatic check shares its video
+    // result, but may still need to check the author for the driver.
+    if(character&&this.pending&&characterTarget(this.pendingTarget)&&this.pendingActive())reuse=true;
     const check=async()=>{
-      if(session!==this.session)return [];
-      const spend=this.remaining&&chapters[targetId]&&!chapters[targetId].comingSoon&&
+      if(session!==this.session||character&&!active())return [];
+      const spend=!character&&this.remaining&&chapters[targetId]&&!chapters[targetId].comingSoon&&
         !this.canPlay(targetId)&&active();
       const now=Date.now();
-      if(now<this.retryAt||reuse&&!spend&&now<this.freshUntil)return [];
+      if(now<this.retryAt||reuse&&!spend&&this.freshScope===scope&&now<this.freshUntil)return [];
       const useSaved=reuse&&!spend&&now<this.savedUntil;
+      const reuseActions=reuse&&characterTarget(this.freshScope)===character;
+      if(!character||!useSaved||!reuseActions)this.videoUntil=0;
       this.message='';
       this.retryAt=0;
-      try{return await this.read(targetId,active,session,{initial,restore,useSaved,reuse})}
+      try{return await this.read(targetId,active,session,{initial,restore,useSaved,reuse:reuseActions,character})}
       catch(error){
         if(session!==this.session)return [];
         if(loginRequired(error?.type)){
@@ -139,8 +154,11 @@ export class ChapterAccess{
         return [];
       }finally{
         if(session===this.session){
+          this.freshScope=scope;
           if(this.message)this.freshUntil=Date.now()+5000;
           else if(!restore||this.all)this.freshUntil=Date.now()+30000;
+          else this.freshUntil=0;
+          if(this.videoUntil)this.freshUntil=Math.min(this.freshUntil,this.videoUntil);
         }
       }
     };
@@ -152,13 +170,13 @@ export class ChapterAccess{
     });
     return result;
   }
-  async read(targetId,active,session,{initial,restore,useSaved,reuse}){
+  async read(targetId,active,session,{initial,restore,useSaved,reuse,character}){
     if(!this.host.toy)await wait(this.host.toyReady);
     if(session!==this.session)return [];
     if(!this.host.toy)throw issue('offline');
     const send=(name,params)=>this.send(session,name,params);
     // The menu only needs persisted progress. Defer interaction queries
-    // until a locked map is selected, then reuse the same account snapshot.
+    // until checking a locked map or character, reusing the account snapshot.
     if(!useSaved){
       const saved=await this.send(session,'getCloudStorage',keys,initial?startupDelay():0);
       if(session!==this.session)return [];
@@ -176,21 +194,31 @@ export class ChapterAccess{
       this.confirmedFollow=false;
       this.savedUntil=Date.now()+30000;
     }
-    if(restore||this.all)return [];
+    const videoOnly=targetId==='video';
+    if(restore||this.all||videoOnly&&this.videoUnlocked||character&&this.driverUnlocked)return [];
+    const scope=videoOnly?videoActions:character?driverActions:kinds;
     const previous=this.progress;
-    const requests=[];
-    if(!previous.follow)requests.push(this.follow(session,reuse));
-    if(this.bvid&&(!previous.like||!previous.coin||!previous.favorite))
-      requests.push(videoActions(send,this.bvid));
+    // Schedule video first on the picker. A failed or throttled follow
+    // request must not prevent the video-only characters from unlocking.
+    const follow=()=>!videoOnly&&!previous.follow?this.follow(session,reuse):null;
+    let authorRequest=character?null:follow(),videoRequest;
+    if(Date.now()>=this.videoUntil&&scope.some(kind=>kind!=='follow'&&!previous[kind])){
+      if(this.bvid)videoRequest=queryVideo(send,this.bvid);
+      else if(character)this.failed(issue('missing_video'));
+    }
+    if(character)authorRequest=follow();
     const granted={...previous};
-    const results=await Promise.allSettled(requests);
+    const [author,video]=await Promise.allSettled([authorRequest,videoRequest]);
     if(session!==this.session)return [];
-    for(const response of results){
+    if(character&&video.value)this.videoUntil=Date.now()+30000;
+    for(const response of [author,video]){
       if(response.status==='rejected'){
-        if(loginRequired(response.reason?.type))throw response.reason;
+        const optionalFollow=character&&response===author&&
+          (this.videoUnlocked||video.value?.like||video.value?.coin);
+        if(!optionalFollow&&loginRequired(response.reason?.type))throw response.reason;
         this.failed(response.reason);
-      }else{
-        for(const [kind,done] of Object.entries(response.value))if(done&&!granted[kind])granted[kind]='*';
+      }else if(response.value){
+        for(const kind of scope)if(response.value[kind]&&!granted[kind])granted[kind]='*';
       }
     }
     // An acknowledged follow suppresses the invitation even if the save
@@ -199,9 +227,9 @@ export class ChapterAccess{
     // Walk the visible menu once, starting with the original selection.
     // Skip unlocked courses and wrap at the last one. Never change the scene.
     const unlocked=[];
-    const start=maps.findIndex(map=>map.id===targetId);
+    const start=character?-1:maps.findIndex(map=>map.id===targetId);
     const full=kinds.every(kind=>granted[kind]);
-    if(full){
+    if(full&&!character){
       for(const {id} of maps)if(!this.canPlay(id))unlocked.push(id);
     }else if(start>=0&&!maps[start].comingSoon&&!this.canPlay(targetId)&&active()){
       const credits=kinds.filter(kind=>granted[kind]==='*');

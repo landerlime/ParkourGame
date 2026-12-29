@@ -75,6 +75,8 @@ export class ChapterGate{
       this.latest=this.manualPane=null;
       this.opened=[];
       this.access.invalidate();
+      page.equip();
+      page.characters?.render(true);
       page.ranks.invalidate();
     };
     const returned=()=>{
@@ -111,33 +113,41 @@ export class ChapterGate{
   async check(manual=false,initial=false,retry=false){
     const session=this.access.session;
     const pane=this.pane;
-    const active=()=>pane?.isConnected&&this.page.modal==='unlock';
-    const id=active()?pane.dataset.id:'';
+    const picker=this.page.characters;
+    const active=()=>picker?picker===this.page.characters&&this.page.modal==='characters':
+      pane?.isConnected&&this.page.modal==='unlock';
+    const id=active()?(picker?picker.scope:pane.dataset.id):'';
     // A focus check queued behind a button press must still report its outcome.
     if(manual){
       if(this.latest)return;
       const remaining=Math.max(this.nextCheck||0,this.access.retryAt)-Date.now();
       if(remaining>0){
-        pane.querySelector('.unlockStatus').textContent='请在 '+Math.ceil(remaining/1000)+' 秒后再验证';
+        const status=picker?picker.status:pane.querySelector('.unlockStatus');
+        status.textContent='请在 '+Math.ceil(remaining/1000)+' 秒后再验证';
         return;
       }
       this.nextCheck=Date.now()+5000;
-      this.manualPane=pane;
+      this.manualPane=picker||pane;
       this.beforeCheck=this.access.progress;
     }
     this.stale=false;
-    if(id)this.render(true);
+    if(picker)picker.render(true);
+    else if(id)this.render(true);
     const operation=this.access.refresh(id,active,{reuse:!manual&&!retry,initial,restore:!id});
     this.latest=operation;
     const opened=await operation;
     if(session!==this.access.session)return;
     // A focus event may queue a second check before the first write returns.
     // Keep the first result on this dialog even if the next read is a no-op.
-    if(active()&&opened.length)this.opened=opened;
+    if(!picker&&active()&&opened.length)this.opened=opened;
     if(this.latest!==operation)return;
     this.latest=null;
     this.markMaps();
-    if(active())this.render(false,this.manualPane===pane);
+    this.page.equip();
+    if(active()){
+      if(picker)picker.render(false);
+      else this.render(false,this.manualPane===pane);
+    }
     this.manualPane=null;
     // One new read after a rate limit, never replay an old account's write.
     if(!retry&&this.access.retryAt>Date.now()&&!this.retryTimer){

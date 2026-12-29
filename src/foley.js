@@ -6,6 +6,7 @@ import step4 from '../assets/step4.wav';
 import step5 from '../assets/step5.wav';
 import jump from '../assets/jump.wav';
 import wallGrip from '../assets/wall-grip.wav';
+import pilotSound from '../assets/pilot-fx.wav';
 import slide from '../assets/slide.wav';
 import gust from '../assets/sea.wav';
 import pass from '../assets/pass.wav';
@@ -55,6 +56,14 @@ function atmosphere(ac,key){
 }
 
 const clips={step0,step1,step2,step3,step4,step5,jump,wallGrip,slide,gust,pass};
+// Offset and length in milliseconds. One mono download and decode per pilot,
+// with a new source for each strike so overlapping strides can ring out.
+export const pilotClips={
+  pilotStep0:[0,235],pilotStep1:[235,235],pilotStep2:[470,235],
+  pilotGrip:[705,265],pilotBrace:[970,265],
+  pilotWall0:[1235,235],pilotWall1:[1470,235],
+  pilotJet:[1705,410],pilotLand:[2115,350],pilotBoom:[2465,750]
+};
 // An optional supplied recording is embedded in Toy and hashed on the web.
 const voice={};
 if(typeof __STRAND_CRY__!=='undefined'&&__STRAND_CRY__){
@@ -63,16 +72,19 @@ if(typeof __STRAND_CRY__!=='undefined'&&__STRAND_CRY__){
 const effects={strand:{splash,...voice},monument:{monument:drizzle},dusk:{summer:cicadas},mall:{crowd},summer:{summer:cicadas,laughter,paper,snap}};
 const songs={dreamscape,waves,piano};
 const files={};
+function prepareClip(key,src){
+  files[key]??=binary(src,'low').catch(error=>{
+    delete files[key];
+    console.warn(error);
+    return null;
+  });
+}
 // Sound downloads never block the reveal. An immediate start can subscribe
 // to a pending clip, including when the user is on a slow connection.
 export function prepareAudio(id){
   const song=score[id]?.key;
   for(const [key,src] of Object.entries({...clips,...effects[id],...(song?{[song]:songs[song]}:{})})){
-    files[key]??=binary(src,'low').catch(error=>{
-      delete files[key];
-      console.warn(error);
-      return null;
-    });
+    prepareClip(key,src);
   }
 }
 
@@ -131,9 +143,21 @@ export class Foley {
       if(key==='gust')this.wind=this.play('gust',0,.86,true);
       if(key==='summer'&&this.room==='dusk')this.tone=this.play(key,0,.81,true);
       if((key==='summer'||key==='monument')&&this.room===key)this.tone=this.play(key,0,1,true);
-    },()=>{});
+    },()=>{delete this.buffers[key]});
+  }
+  setPilot(enabled){
+    if(this.pilot!==enabled){
+      this.pilot=enabled;
+      this.pilotSteps=this.wallSteps=0;
+      this.wallAt=this.gripAt=-Infinity;
+      this.stopTrack('blast');
+    }
+    if(!enabled)return;
+    prepareClip('pilot',pilotSound);
+    if(this.ac&&!this.failed&&this.buffers.pilot===undefined)this.load('pilot');
   }
   changeRoom(){
+    if(this.pilot)this.setPilot(true);
     for(const key of Object.keys(clips))if(this.buffers[key]===undefined)this.load(key);
     if(chapter.id==='strand')for(const name of Object.keys(effects.strand)){
       if(this.buffers[name]===undefined)this.load(name);
@@ -172,7 +196,8 @@ export class Foley {
     this.lastSecond=null;
   }
   play(key,volume,rate=1,loop=false,offset=0) {
-    const buffer=this.buffers[key];
+    const cue=pilotClips[key];
+    const buffer=this.buffers[cue?'pilot':key];
     if(!buffer || !this.ac || this.failed)return;
     const source=this.ac.createBufferSource(),gain=this.ac.createGain();
     source.buffer=buffer;source.loop=loop;source.playbackRate.value=rate;
@@ -187,7 +212,7 @@ export class Foley {
       source.connect(stereo);stereo.connect(gain);pan=stereo.pan;
     }else source.connect(gain);
     gain.connect(this.out);
-    if(!loop&&key!=='pass'&&key!=='crowd'&&key!=='laughter')gain.connect(this.returnBus);
+    if(!loop&&key!=='pass'&&key!=='crowd'&&key!=='laughter'&&key!=='pilotBoom')gain.connect(this.returnBus);
     // On long slopes sustain just the friction between the two transients.
     // Times are matched zero crossings in the local 24 kHz slide recording.
     if(key==='slide'&&loop){
@@ -200,7 +225,8 @@ export class Foley {
     }
     // Let the red pool's initial splash cut through before the finish cue.
     const delay=key==='pass'&&chapter.id==='strand' ? .18 : 0;
-    source.start(this.ac.currentTime+delay,offset);
+    if(cue)source.start(this.ac.currentTime,cue[0]/1000,cue[1]/1000);
+    else source.start(this.ac.currentTime+delay,offset);
     return {source,gain:gain.gain,rate:source.playbackRate,pan};
   }
   stopTrack(key){
@@ -320,7 +346,52 @@ export class Foley {
       this.air=v;
     }
   }
+  boom(){
+    if(!this.pilot)return;
+    const blast=this.blast=this.play('pilotBoom',.31);
+    if(blast)blast.source.onended=()=>{if(this.blast===blast)this.blast=null};
+  }
+  climbStep(phase,time){
+    // A tall ledge can start its pull-over on the very same hand plant.
+    if(time>=this.gripAt&&time-this.gripAt<.075)return;
+    if(this.pilot&&this.buffers.pilot)
+      this.play(phase%2?'pilotBrace':'pilotGrip',.148,.93+Math.random()*.07);
+  }
+  pilotEvent(name,amount,p){
+    switch(name){
+      case 'step': {
+        // The first wall stride can be emitted in the same tick as contact.
+        if(p.wall&&p.time>=this.wallAt&&p.time-this.wallAt<.075)break;
+        const force=Math.min(1.15,amount/9);
+        const rate=.94+.08*Math.random();
+        if(p.wall)this.play('pilotWall'+(this.wallSteps++%2),.125*force,rate);
+        else{
+          const index=[0,1,2,0,2,1][this.pilotSteps++%6];
+          this.play('pilotStep'+index,(index===0?.154:.13)*force,rate);
+        }
+        break;
+      }
+      case 'land':this.play('pilotLand',Math.min(.32,amount*.025),.94);break;
+      case 'jump':this.play('pilotJet',.12,1.05);break;
+      case 'jet':this.play('pilotJet',.15,.93);break;
+      case 'vault':this.play('pilotGrip',p.vault?.grade==='perfect'?.126:.176,1.02);break;
+      case 'mantle':this.play('pilotBrace',.155,.97);this.play('pilotJet',.075,1.1);break;
+      case 'climb':this.gripAt=p.time;this.play('pilotGrip',.186,.95);break;
+      case 'wall':
+        this.wallAt=p.time;
+        this.play('pilotWall0',.18,.9+Math.random()*.08);
+        this.wallSteps=1;
+        break;
+      case 'kick':this.play('pilotBrace',.128,.96);this.play('pilotJet',.14,.99);break;
+      case 'slide':
+        this.play('pilotJet',.09,1.06);
+        return false; // retain the continuous surface friction
+      default:return false;
+    }
+    return true;
+  }
   event(name,amount,p){
+    if(this.pilot&&this.buffers.pilot&&this.pilotEvent(name,amount,p))return;
     switch(name){
       case 'split':
         this.music?.duck();
