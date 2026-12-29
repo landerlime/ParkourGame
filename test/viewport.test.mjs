@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Controls} from '../src/input.js';
+import {TouchMovement} from '../src/touch-movement.js';
+import {TouchLook} from '../src/touch-look.js';
 import {bindViewport,sidewaysStyle,viewport} from '../src/viewport.js';
 
 function phone(t){
   const elements={
     normalStyle:{textContent:'body{width:100vw}'},sidewaysStyle:{},
-    stick:{clientWidth:100,style:{}},knob:{style:{}}
+    stick:{clientWidth:100,style:{}},knob:{style:{}},touch:{offsetLeft:0,offsetTop:0}
   };
   const window=new EventTarget();
   const document={
@@ -56,6 +58,7 @@ test('rotated movement and camera gestures match native landscape, including aim
     viewport.sideways=sideways;
     const player={yaw:0,pitch:0};
     const controls=Object.assign(Object.create(Controls.prototype),{
+      stick:new TouchMovement(),touchLook:new TouchLook(),
       page:{playable:()=>true,player,settings:{sens:1}},
       canvas:{setPointerCapture(){},focus(){}},touch:true,moveId:null,aimId:null
     });
@@ -84,4 +87,32 @@ test('sideways layout maps breakpoints, viewport units and all four safe edges',
   assert.ok(css.includes('(max-aspect-ratio:5/6) and (max-width:440px)'));
   assert.ok(css.includes('width:calc(90 * var(--vw));height:calc(3.5 * var(--vh))'));
   assert.ok(css.includes('inset:var(--safeR) var(--safeB) var(--safeL) var(--safeT)'));
+});
+
+test('a rotated slider follows the touching finger and saves once on release',t=>{
+  phone(t);
+  const button={},listen=t.mock.method(window,'addEventListener');
+  bindViewport(button,{touch:true,clear(){}},()=>{});
+  const down=listen.mock.calls.find(call=>call.arguments[0]==='pointerdown').arguments[1];
+  const range=Object.assign(new EventTarget(),{
+    type:'range',min:'10',max:'110',value:'10',
+    getBoundingClientRect:()=>({top:200,height:116}),setPointerCapture(){}
+  });
+  let changes=0;
+  range.addEventListener('change',()=>changes++);
+  const press={target:range,pointerType:'touch',pointerId:4,clientY:258,preventDefault(){}};
+  down(press);
+  assert.equal(range.value,'10');
+  button.onclick();
+  down(press);
+  assert.equal(+range.value,60);
+  const send=(type,pointerId,clientY)=>range.dispatchEvent(Object.assign(new Event(type),{pointerId,clientY}));
+  send('pointermove',5,208);
+  assert.equal(+range.value,60);
+  send('pointermove',4,400);
+  assert.equal(+range.value,110);
+  send('lostpointercapture',4);
+  send('pointermove',4,200);
+  assert.equal(+range.value,110);
+  assert.equal(changes,1);
 });

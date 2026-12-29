@@ -70,10 +70,12 @@
       <button aria-label="重新开始" title="重新开始 R" id="restart">重开</button>
       <button aria-label="暂停" title="暂停 Esc" id="pauseBtn">暂停</button>
     </div>
-    <div id="touch" hidden>
-      <div id="stick"><b id="knob"></b></div>
-      <button id="jump">跳跃</button>
-      <button id="slide">滑铲</button>
+    <div id="touch" class="padArea" hidden>
+      <div id="stick" data-pad="stick"><b id="knob"></b></div>
+      <button id="jump" data-pad="jump">跳跃</button>
+      <button id="slide" data-pad="slide">滑铲</button>
+      <button id="leftJump" data-pad="leftJump" aria-label="左手跳跃" hidden>跳跃</button>
+      <div id="runLock" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>自动跑<span>下拉停止</span></div>
     </div>
   </section>
   <section id="watchBar" hidden aria-label="第一视角回看">

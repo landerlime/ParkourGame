@@ -89,15 +89,24 @@ body:has(#overlay:not([hidden])) :is(#home,#utilities){visibility:hidden}
 #pauseBtnWrap button{min-width:58px}
 #notice{position:fixed;left:50%;transform:translateX(-50%);text-align:center;line-height:1.85;width:max-content;max-width:90%;font-size:clamp(15px,2.1vh,21px);bottom:calc(var(--safeB) + max(20%,122px));animation:appear .25s both;z-index:6}
 .touching #notice{bottom:calc(var(--safeB) + 42%)}
-#stick,#jump,#slide{border-radius:100%;position:absolute;background:radial-gradient(ellipse at 49% 51%,#14171170,#18181132 66%,transparent 72%);color:#eee9d9}
-#stick{width:clamp(92px,23vmin,155px);aspect-ratio:1;left:calc(var(--safeL) + 6%);bottom:calc(var(--safeB) + 8%);box-shadow:inset 0 0 0 1px #ddd8be55}
+.padArea{position:absolute;inset:var(--safeT) var(--safeR) var(--safeB) var(--safeL)}
+[data-pad]{
+  position:absolute;left:var(--padX);top:var(--padY);transform:translate(-50%,-50%);
+  aspect-ratio:1;border-radius:50%;pointer-events:auto;
+  background:radial-gradient(ellipse at 49% 51%,#14171170,#18181132 66%,transparent 72%);
+  box-shadow:inset 0 0 0 1px #d7ceae75;color:#eee9d9;font-size:clamp(15px,3.6vmin,22px)
+}
+#stick{box-shadow:inset 0 0 0 1px #ddd8be55}
+#stick::after{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(#f7dfa2 var(--progress,0turn),transparent 0);-webkit-mask:radial-gradient(circle closest-side,transparent 95%,black 97%);mask:radial-gradient(circle closest-side,transparent 95%,black 97%)}
+#stick.locked #knob{background:#e8c77f99;transform:translateY(-75%)}
 #knob{position:absolute;left:32%;top:32%;width:36%;height:36%;border-radius:100%;background:#cecbb246;box-shadow:inset 0 0 8px #ece7d742}
-#jump,#slide{aspect-ratio:1;box-shadow:inset 0 0 0 1px #d7ceae63;font-size:clamp(15px,3.6vmin,22px)}
-#jump{right:calc(var(--safeR) + 4.8%);bottom:calc(var(--safeB) + 14%);width:clamp(82px,18vmin,131px)}
-#slide{right:calc(var(--safeR) + 6.2% + clamp(82px,18vmin,131px));bottom:calc(var(--safeB) + 5%);width:clamp(72px,15.4vmin,116px)}
-#touch button.down{box-shadow:0 0 14px #ebe5c44a,inset 0 0 17px #e7ddbe87}
+#runLock{position:absolute;left:50%;top:5%;transform:translateX(-50%);display:flex;gap:5px;align-items:center;white-space:nowrap;color:#ffdfa1;font-size:14px}
+#runLock span{font-size:12px;color:var(--paper);letter-spacing:.05em}
+#touch button.down{color:#ffefc7;box-shadow:inset 0 0 0 2px #fae7b8af,inset 0 0 22px #e7ddbe87}
 #overlay{display:grid;place-items:center;background:radial-gradient(ellipse at center,#101613eb 0%,#101513d9 45%,#101513ab 110%);z-index:5;animation:appear .22s both}
-#dialog,#dialog *{touch-action:pan-y;user-select:none}
+/* A portrait browser can classify a swipe up the rotated menu as pan-x.
+   Allow both gesture axes and let the scroll container constrain travel. */
+#dialog,#dialog *{touch-action:pan-x pan-y;user-select:none}
 #dialog{width:min(92vw,512px);max-height:100%;padding:calc(var(--safeT) + 4vh) 10px calc(var(--safeB) + 4vh);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#c6c1aa50 transparent;font-size:clamp(16px,2.2vh,20px);letter-spacing:.14em}
 #dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2.5vh}
 #heading{margin:0;font-size:1.85em;font-weight:400;letter-spacing:.32em}
@@ -117,7 +126,7 @@ body:has(#overlay:not([hidden])) :is(#home,#utilities){visibility:hidden}
 .setting output,.stat b,.resultTime{font:1.03em var(--roman);letter-spacing:.07em;font-variant-numeric:tabular-nums}
 .setting output{text-align:right;width:3.3em}
 .setting select{border:none;color:var(--paper);background:#1c221f;padding:.28em .48em}
-.setting input[type=range]{touch-action:none;width:min(35vw,185px);height:3px;opacity:.9}
+#dialog .setting input[type=range]{touch-action:none;width:min(35vw,185px);height:3px;opacity:.9}
 .setting input[type=checkbox]{width:17px;height:17px;opacity:.86}
 .setting input[type=color]{width:30px;height:30px;padding:3px;border:1px solid #ada99388;border-radius:50%;background:transparent}
 .setting input[type=color]::-webkit-color-swatch-wrapper{padding:0}
@@ -190,10 +199,7 @@ body[data-mode=menu] #shade{background:linear-gradient(90deg,#0b0f11bb,rgba(14,1
 #speedUnit{display:flex;align-items:center;justify-content:center;gap:.5em;font-size:max(11px,.407em);letter-spacing:.1em;line-height:1.22;white-space:nowrap}
 #speedUnit::before,#speedUnit::after{content:"";width:1.15em;height:1px;background:linear-gradient(90deg,transparent,currentColor);opacity:.68;box-shadow:0 1px 2px #0006}
 #speedUnit::after{transform:rotate(180deg)}
-@media(max-width:490px){
-  .touching #speedMeter:not([hidden])~#touch #slide{right:calc(var(--safeR) + 6%);bottom:calc(var(--safeB) + 4%)}
-  .touching #speedMeter:not([hidden])~#touch #jump{bottom:calc(var(--safeB) + 5% + clamp(78px,17vmin,123px))}
-}
+@media(max-width:520px){#runLock{top:13%}#runLock span{display:none}}
 @media(prefers-reduced-motion:reduce){
   #speedBlur,#speedEcho,#speedRim{display:none}
   #velocity{transform:none!important;text-shadow:inherit}
@@ -473,7 +479,7 @@ body[data-mode=replay] #pauseBtnWrap{display:none}
   overflow:auto;scrollbar-width:none;text-align:center;
   font:500 clamp(13px,3.65vw,16px)/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
 }
-#followPrompt,#followPrompt *{touch-action:pan-y}
+#followPrompt,#followPrompt *{touch-action:pan-x pan-y}
 #followPrompt::backdrop{background:#1729468f;backdrop-filter:blur(5px)}
 .followCard{position:relative;overflow:hidden;padding:0 0 1.7em}
 .followArt{display:block;width:100%;height:auto}
@@ -522,4 +528,52 @@ body.sideways :is(#followPrompt,.unlockFailure):modal{
   top:calc(50% + (var(--safeL) - var(--safeR))/2);
   max-height:calc(100vh - var(--safeT) - var(--safeB) - 16px);
   max-width:calc(100vw - var(--safeL) - var(--safeR) - 18px)
+}
+
+/* Touch options share the menu's warm type and fine rules. */
+.touchGuide dt,.touchOptions button,#layoutArea [data-do=close]{color:#f4d79b}
+.touchGuide{grid-template-columns:1fr 1fr}
+.touchGuide dd{text-align:right}
+.touchGuide+.note{margin:1.4em 0 0;font-size:.88em;line-height:1.7}
+.touchOptions{border-block:1px solid #ebd69d45;padding-bottom:6px;margin-bottom:8px}
+.touchOptions button{display:flex;align-items:center;width:100%;letter-spacing:.13em;min-height:48px}
+.touchOptions button span{margin-left:auto;font-size:.83em;letter-spacing:.04em;color:var(--dim)}
+.touchOptions button::after{content:"";width:7px;height:7px;border:solid;border-width:1px 1px 0 0;transform:rotate(45deg);margin:0 5px 0 10px}
+.touchOptions p{margin:0 0 .4em;font-size:.82em;line-height:1.55;color:var(--dim);letter-spacing:.04em}
+@media(pointer:coarse){
+  .setting{min-height:42px;gap:6px}
+  #dialog .setting input[type=range]{height:32px;min-width:0}
+  .setting input[type=checkbox]{width:21px;height:21px}
+}
+#overlay[data-type=layout]{
+  background:linear-gradient(#101713ed,#10171386 45%,#10171399),
+    repeating-linear-gradient(90deg,#ece6cd13 0 1px,transparent 1px 40px),
+    repeating-linear-gradient(#ece6cd13 0 1px,transparent 1px 40px)
+}
+#overlay[data-type=layout] #dialog{width:100%;height:100%;padding:0;overflow:hidden}
+#overlay[data-type=layout] header{display:none}
+#overlay[data-type=layout] #layoutArea,#overlay[data-type=layout] #layoutArea *{touch-action:none}
+#layoutArea{font-size:15px;letter-spacing:.05em;text-shadow:0 1px 5px #101713}
+.layoutHead,.layoutTools{display:flex;align-items:center;justify-content:center;margin:auto;gap:1.5em;height:42px}
+.layoutHead{max-width:680px;padding-inline:16px}
+.layoutHead span{margin-right:auto;color:var(--paper)}
+.layoutHead button{color:var(--dim);min-width:44px}
+.layoutTools{border-top:1px solid #ebd69d4a;max-width:650px}
+.layoutTools strong{font-weight:500;color:#f4d79b;letter-spacing:.14em}
+.layoutTools label{display:flex;gap:6px;align-items:center;font-size:.92em}
+.layoutTools input{width:clamp(72px,18vw,145px);height:32px;accent-color:#f0cf8d;min-width:0}
+.layoutTools output{font:14px var(--roman);text-align:right;width:2.65em}
+#layoutArea [data-pad]{cursor:grab;background-color:#17211daf}
+#layoutArea [data-pad][aria-pressed=true]{color:#ffe1a2;box-shadow:inset 0 0 0 1px #fad591,0 0 0 4px #edcf902b}
+#layoutArea [data-pad]:active{cursor:grabbing}
+@media(max-width:640px){
+  .layoutHead,.layoutTools{gap:10px;padding-inline:10px;font-size:14px}
+  .layoutTools input{width:15vw;flex:1}
+  .layoutTools label{flex:1}
+}
+@media(max-width:539px){
+  .layoutTools{display:grid;grid-template-columns:3.6em 1fr;height:70px;gap:0 10px}
+  .layoutTools strong{grid-row:span 2}
+  .layoutTools label{display:grid;grid-template-columns:3.5em 1fr 3em}
+  .layoutTools input{width:100%}
 }

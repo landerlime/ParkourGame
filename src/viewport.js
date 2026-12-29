@@ -22,6 +22,34 @@ export function sidewaysStyle(css){
     .replace(/var\(--safe([TRBL])\)/g,(_,side)=>`var(--safe${edge[side]})`);
 }
 
+// Some mobile browsers keep a native range's drag axis horizontal even
+// though its rendered track has rotated. Drive that track in screen pixels.
+function dragSidewaysRange(e){
+  const el=e.target;
+  if(!viewport.sideways||e.pointerType!=='touch'||el.type!=='range'||el.disabled)return;
+  e.preventDefault();
+  const {top,height}=el.getBoundingClientRect();
+  const initial=el.value;
+  el.setPointerCapture(e.pointerId);
+  function move(event){
+    if(event.pointerId!==e.pointerId)return;
+    const t=clampRange((event.clientY-top-8)/Math.max(1,height-16));
+    const previous=el.value;
+    el.value=+el.min+t*(+el.max-+el.min);
+    if(previous!==el.value)el.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  function end(event){
+    if(event.pointerId!==e.pointerId)return;
+    el.removeEventListener('pointermove',move);
+    el.removeEventListener('lostpointercapture',end);
+    if(initial!==el.value)el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  el.addEventListener('pointermove',move);
+  el.addEventListener('lostpointercapture',end);
+  move(e);
+}
+const clampRange=t=>Math.max(0,Math.min(1,t));
+
 export function bindViewport(button,controls,resize){
   let landscape=false;
   const normal=document.getElementById('normalStyle');
@@ -50,4 +78,5 @@ export function bindViewport(button,controls,resize){
     update();
   };
   window.addEventListener('resize',update);
+  window.addEventListener('pointerdown',dragSidewaysRange);
 }

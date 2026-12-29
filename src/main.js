@@ -14,6 +14,8 @@ import {Foley,prepareAudio} from './foley.js';
 import {SpeedMeter} from './speed-meter.js';
 import {layoutSpeedBlur} from './speed-blur.js';
 import {Controls} from './input.js';
+import {TouchLayout} from './touch-layout.js';
+import {TouchHaptics} from './touch-haptics.js';
 import {bindViewport,viewport} from './viewport.js';
 import {clamp,rainAmount,selectLevel,chapter} from './level.js';
 import {maps,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
@@ -28,6 +30,7 @@ const storage={
   save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
+  touchSensX:1,touchSensY:.75,touchAccel:true,autoRun:false,leftJump:false,haptics:false,
   crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,speedBlur:true,
   quality:matchMedia('(pointer: coarse)').matches?0:1,volume:.7,music:.45,muted:false,limbs:true,ghost:false,invert:false};
 const settings={...defaults};
@@ -38,6 +41,9 @@ for(const [key,initial] of Object.entries(defaults)){
   if(key==='crosshairColor'&&!/^#[0-9a-f]{6}$/i.test(val))continue;
   if(typeof val===typeof initial)settings[key]=val;
 }
+// Carry the old shared sensitivity over to mobile on first use.
+if(saved.touchSensX===undefined)settings.touchSensX=clamp(settings.sens,.25,3);
+if(saved.touchSensY===undefined)settings.touchSensY=clamp(Math.round(settings.sens*15)/20,.25,3);
 // Respect silence in preferences saved before the music fader existed.
 if(saved.volume===0&&saved.music===undefined)settings.music=0;
 // Migrate only the preference object. Recorded runs are stored separately.
@@ -53,6 +59,7 @@ const records=new BestStore(__DEV__&&playtest?{
 }:storage);
 const canvas=$('world');
 const page={
+  layout:new TouchLayout(storage,settings),haptics:new TouchHaptics(),
   ranks:new ToyRanks(playtest?{}:window),
   localTimes(){
     const times={};
@@ -190,6 +197,7 @@ const page={
     settings[key]=v;
     if((key==='volume'||key==='music')&&v>0)settings.muted=false;
     if(key==='quality')this.view.quality(v);
+    if(key==='haptics'&&!v)this.haptics.stop();
     this.needsDraw=true;
     updateAudio(settings);
     this.syncMusic();
@@ -208,6 +216,7 @@ const page={
   setTouch(){
     const show=this.controls.touch&&this.mode==='run';
     $('touch').hidden=!show;document.body.classList.toggle('touching',show);
+    this.layout.mount(this.modal==='layout'?$('layoutArea'):show&&!this.modal?$('touch'):null);
   },
   showSelection(map,best){
     for(const b of $('mapList').children)b.setAttribute('aria-pressed',b.dataset.map===map.id);
@@ -233,8 +242,9 @@ const page={
       $('flash').style.opacity='0';
       this.falling=false;
     }
-    this.setTouch();
+    this.haptics.stop();
     displayModal(this,this.modal);
+    this.setTouch();
   },
   watchBest(){
     if(!this.inMenu()&&this.modal!=='result')return;
@@ -303,6 +313,7 @@ const page={
   },
   escape(){
     if(this.replay){this.menu();return}
+    if(this.modal==='layout')return this.open('options');
     if(this.modal==='unlock'||this.modal==='comingSoon'){
       const failure=$('dialog').querySelector('.unlockFailure[open]');
       if(failure){failure.close();return}
@@ -336,6 +347,7 @@ const page={
     this.capture?.event(name,n);
     this.meter.event(name,p);
     this.foley.event(name,n,p);
+    if(this.controls?.touch&&settings.haptics&&this.playable())this.haptics.event(name,n,p);
     if(name==='save'&&chapter.checkpoints)say('已解锁复活点',1100);
     if(name==='respawn')this.controls.clear();
   },
@@ -454,8 +466,10 @@ const page={
       if(!id)return;
       if(id==='close')this.escape();
       if(id==='defaults'){
+        if(this.controls.touch)this.layout.reset(true);
         Object.assign(settings,defaults);this.set('quality',defaults.quality);this.sync();
       }
+      if(id==='layout')this.open('layout');
       if(id==='help'||id==='options'||id==='ranks')this.open(id);
       if(id==='menu')this.menu();
       if(id==='watch')this.watchBest();
@@ -466,7 +480,7 @@ const page={
     const layoutEdges=()=>layoutSpeedBlur($('speedBlur'),viewport.width,viewport.height);
     layoutEdges();
     bindViewport($('landscapeBtn'),this.controls,()=>{
-      this.view.resize();this.needsDraw=true;layoutEdges();
+      this.view.resize();this.needsDraw=true;layoutEdges();this.layout.draw();
     });
     window.addEventListener('pageshow',()=>this.resetClock());
   },

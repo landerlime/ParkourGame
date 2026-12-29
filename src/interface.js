@@ -3,15 +3,40 @@ import {clamp,smooth,chapter,timeText} from './level.js';
 import {score} from './music.js';
 import {showRanks} from './rank-view.js';
 import {clockIcon} from './unlock-view.js';
+import {layoutEditor} from './touch-layout.js';
 export const $=id=>document.getElementById(id);
 const primary=(action,t)=>`<button class="primary" data-do="${action}">${t}</button>`;
 const minor=(action,t)=>`<button class="minor" data-do="${action}">${t}</button>`;
 const line=(action,t,key)=>`<button class="lineBtn" data-do="${action}">${t}<span>${key}</span></button>`;
 const cmPerSecond=speed=>Math.round(speed*100);
-const optLabel={sens:'视角灵敏度',fov:'垂直视野',motion:'镜头晃动',wallAlign:'跑墙视角回正',quality:'画质',crosshair:'圆点准星',speedometer:'底部速度表',speedBlur:'高速虚化',limbs:'第一人称动作',ghost:'个人最佳影子',invert:'反转纵向视角',volume:'音效音量',music:'音乐音量'};
+const optLabel={
+  touchSensX:'水平灵敏度',touchSensY:'垂直灵敏度',touchAccel:'转向加速',autoRun:'自动奔跑',leftJump:'左手跳跃键',haptics:'触感反馈',
+  sens:'视角灵敏度',fov:'垂直视野',motion:'镜头晃动',wallAlign:'跑墙视角回正',quality:'画质',crosshair:'圆点准星',speedometer:'底部速度表',speedBlur:'高速虚化',limbs:'第一人称动作',ghost:'个人最佳影子',invert:'反转纵向视角',volume:'音效音量',music:'音乐音量'
+};
 const range=(id,value,min,max,step,unit='')=>`<label class="setting"><span>${optLabel[id]}</span><input type="range" min="${min}" max="${max}" step="${step}" name="${id}" value="${value}"><output id="out-${id}" data-unit="${unit}">${format(value,unit)}</output></label>`;
 const format=(v,u)=>u==='%'?Math.round(v*100)+'%':u==='°'?v+'°':Number(v).toFixed(2);
 const toggle=(id,value)=>`<label class="setting"><span>${optLabel[id]}</span><input type="checkbox" name="${id}" ${value?'checked':''}></label>`;
+function touchSettings(s,supported){
+  return `<div class="touchOptions">
+    <button data-do="layout">自定义按键<span>位置 · 大小 · 透明度</span></button>
+    ${range('touchSensX',s.touchSensX,.25,3,.05)}
+    ${range('touchSensY',s.touchSensY,.25,3,.05)}
+    ${toggle('touchAccel',s.touchAccel)}
+    ${toggle('autoRun',s.autoRun)}
+    <p>向前推到底，等金环转满再松手。下拉或轻点摇杆停止。</p>
+    ${toggle('leftJump',s.leftJump)}
+    ${supported?toggle('haptics',s.haptics):''}
+  </div>`;
+}
+const touchGuide=`<dl class="guide touchGuide">
+  <dt>左手拖动</dt><dd>移动</dd>
+  <dt>右手滑动</dt><dd>转动视角</dd>
+  <dt>按住跳跃再滑动</dt><dd>空中转向</dd>
+  <dt>跑动时按住滑铲</dt><dd>滑行</dd>
+  <dt>从滑铲划到跳跃</dt><dd>滑跳</dd>
+  <dt>贴墙前推摇杆</dt><dd>跑墙或攀爬</dd>
+  <dt>贴墙时点跳跃</dt><dd>蹬墙起跳</dd>
+</dl><p class="note">在游戏设置里可以调整按键位置，开启自动奔跑或左手跳跃键。</p>`;
 const guide=`<dl class="guide">
   <dt><kbd>W / ↑</kbd></dt><dd>前进</dd>
   <dt><kbd>S / ↓</kbd></dt><dd>后退</dd>
@@ -30,7 +55,8 @@ export function displayModal(page,type){
   let content='',title='';
   if(type==='options'){
     title='游戏设置';
-    content=range('sens',s.sens,.25,3,.05)+range('fov',s.fov,55,88,1,'°')+
+    content=(page.controls.touch?touchSettings(s,page.haptics.supported):range('sens',s.sens,.25,3,.05))+
+      range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+
       `<div class="scoreCredit">${score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
@@ -39,8 +65,10 @@ export function displayModal(page,type){
       `<label class="setting"><span>准星颜色</span><input type="color" name="crosshairColor" value="${s.crosshairColor}"></label>`+
       ['speedometer','speedBlur','limbs','ghost','invert'].map(k=>toggle(k,s[k])).join('')+
       `<div class="actionRow">${minor('defaults','恢复默认')}${primary('close','完成')}</div>`;
+  } else if(type==='layout'){
+    title='按键布局';content=layoutEditor;
   } else if(type==='help'){
-    title='操作指南';content=guide;
+    title='操作指南';content=page.controls.touch?touchGuide:guide;
   } else if(type==='pause'){
     title='已暂停';
     if(chapter.stages)title=chapter.stages[p.cp].name+'　'+(p.cp+1)+' / '+chapter.stages.length;
