@@ -93,14 +93,15 @@ const {outputFiles}=await build({entryPoints:['src/foley.js'],write:false,
 const js=outputFiles.find(f=>f.path.endsWith('foley.js'));
 const {Foley,pilotClips}=await import('data:text/javascript;base64,'+Buffer.from(js.contents).toString('base64'));
 
-test('all ten short sound regions fit exactly in a single mono file and the boom lasts 750 ms',()=>{
+test('all pilot cues fit one mono file, the drag loops cleanly and the boom lasts 750 ms',()=>{
   const bytes=readFileSync(new URL('../assets/pilot-fx.wav',import.meta.url));
   const rate=bytes.readUInt32LE(24);
   assert.equal(rate,24000);
   assert.equal(bytes.readUInt16LE(22),1);
-  assert.equal(Object.keys(pilotClips).length,10);
+  assert.equal(Object.keys(pilotClips).length,20);
+  assert.ok(bytes.length<270000);
   let end=0;
-  for(const [key,[offset,duration]] of Object.entries(pilotClips)){
+  for(const [key,[offset,duration,from,to]] of Object.entries(pilotClips)){
     assert.equal(offset,end);
     end=offset+duration;
     const samples=new Int16Array(bytes.buffer,bytes.byteOffset+44+offset*48,duration*24);
@@ -108,9 +109,36 @@ test('all ten short sound regions fit exactly in a single mono file and the boom
     assert.equal(samples.at(-1),0);
     assert.ok(samples.some(v=>Math.abs(v)>12000),key);
     assert.ok(samples.every(v=>Math.abs(v)<22500),key);
+    if(key==='pilotSlide'){
+      assert.ok(0<from&&from<to&&to<duration);
+      assert.deepEqual(samples.slice(from*24-8,from*24+8),samples.slice(to*24-8,to*24+8));
+    }
   }
   assert.equal(end*48,bytes.length-44);
   assert.equal(pilotClips.pilotBoom[1],750);
+});
+
+test('each shuffle uses the seven distinct boots once and avoids the previous three steps',()=>{
+  const rig=new Foley(),steps=[];
+  rig.setPilot(true);
+  rig.buffers.pilot={};
+  rig.play=(key,volume,rate)=>{
+    assert.ok(rate>=.98&&rate<=1.02);
+    assert.ok(!steps.slice(-3).includes(key));
+    steps.push(key);
+  };
+  const keys=Object.keys(pilotClips).filter(k=>k.startsWith('pilotStep'));
+  assert.equal(keys.length,7);
+  const wav=readFileSync(new URL('../assets/pilot-fx.wav',import.meta.url));
+  const audio=keys.map(key=>{
+    const [start,length]=pilotClips[key];
+    return wav.subarray(44+start*48,44+(start+length)*48).toString('base64');
+  });
+  assert.equal(new Set(audio).size,7);
+  for(let cycle=0;cycle<32;cycle++){
+    for(let i=0;i<7;i++)rig.event('step',9,{wall:null});
+    assert.deepEqual(steps.slice(-7).sort(),keys);
+  }
 });
 
 test('pilot cues follow contacts and never replace a regular runner or stack on the wall entry step',()=>{
@@ -122,7 +150,7 @@ test('pilot cues follow contacts and never replace a regular runner or stack on 
   rig.event('step',8,p);
   assert.equal(cues.pop(),'step0'); // ordinary fallback during decode
   rig.buffers.pilot={};
-  for(let i=0;i<3;i++)rig.event('step',8,p);
+  rig.event('jump',0,p);
   rig.event('climb',0,p);
   rig.climbStep(2,p.time);
   rig.climbStep(1,p.time+.18);
@@ -130,13 +158,19 @@ test('pilot cues follow contacts and never replace a regular runner or stack on 
   p.wall={};
   rig.event('wall',0,p);
   rig.event('step',12,p);
-  p.time+=.18;
-  rig.event('step',12,p);
+  for(let i=0;i<5;i++){
+    p.time+=.18;
+    rig.event('step',12,p);
+  }
   rig.event('kick',0,p);
   rig.event('land',11,p);
+  rig.event('jet',0,p);
+  rig.event('mantle',0,p);
+  rig.event('vault',0,p);
   rig.boom();
-  assert.deepEqual(cues,['pilotStep0','pilotStep1','pilotStep2','pilotGrip','pilotBrace','pilotGrip',
-    'pilotWall0','pilotWall1','pilotBrace','pilotJet','pilotLand','pilotBoom']);
+  assert.deepEqual(cues,['pilotJump','pilotGrip','pilotBrace','pilotGrip','pilotPlant',
+    'pilotWall0','pilotWall1','pilotWall2','pilotWall3','pilotWall0','pilotKick','pilotLand',
+    'pilotJet','pilotBrace','pilotGrip','pilotBoom']);
   cues.length=0;
   rig.setPilot(false);
   rig.event('wall',0,p);
@@ -144,6 +178,38 @@ test('pilot cues follow contacts and never replace a regular runner or stack on 
   rig.climbStep(1,2);
   rig.boom();
   assert.deepEqual(cues,['wallGrip','step1']);
+});
+
+test('quick transfers keep the stride sequence and soften an immediate kick',()=>{
+  const rig=new Foley(),calls=[];
+  rig.setPilot(true);
+  rig.buffers.pilot={};
+  rig.play=(key,gain)=>calls.push({key,gain});
+  for(const time of [1,1.33,1.66])rig.event('wall',0,{time});
+  rig.event('kick',0,{time:1.69});
+  rig.event('wall',0,{time:2.5});
+  rig.event('kick',0,{time:2.76});
+  assert.deepEqual(calls.map(c=>c.key),['pilotPlant','pilotWall0','pilotWall1','pilotKick','pilotPlant','pilotKick']);
+  assert.ok(calls[3].gain<calls[5].gain);
+});
+
+test('a pilot slide sustains only the scuff and fades out on switching back to the regular runner',()=>{
+  const rig=new Foley(),calls=[];
+  const source={playbackRate:{},connect(){},start(...args){calls.push(args)},stop(t){calls.push(t)}};
+  const gain={cancelScheduledValues(){},setTargetAtTime(v){calls.push(v)}};
+  rig.ac={currentTime:2,createBufferSource:()=>source,createGain:()=>({gain,connect(){}})};
+  rig.buffers.pilot={};
+  rig.setPilot(true);
+  rig.event('slide',0,{});
+  const [offset,,from,to]=pilotClips.pilotSlide;
+  assert.equal(source.buffer,rig.buffers.pilot);
+  assert.equal(source.loop,true);
+  assert.equal(source.loopStart,(offset+from)/1000);
+  assert.equal(source.loopEnd,(offset+to)/1000);
+  assert.deepEqual(calls,[[2,offset/1000]]);
+  rig.setPilot(false);
+  assert.deepEqual(calls.slice(1),[0,2.105]);
+  assert.equal(rig.skid,null);
 });
 
 test('the boom uses the normal effects volume without extending into room reflections',()=>{
@@ -154,7 +220,7 @@ test('the boom uses the normal effects volume without extending into room reflec
   rig.out={};rig.returnBus={};rig.buffers.pilot={};
   rig.setPilot(true);
   rig.boom();
-  assert.deepEqual(calls,[[2,2.465,.75]]);
+  assert.deepEqual(calls,[[2,pilotClips.pilotBoom[0]/1000,.75]]);
   assert.equal(rig.blast.gain.value,.31);
   assert.equal(destinations.length,1);
   assert.equal(destinations[0],rig.out);

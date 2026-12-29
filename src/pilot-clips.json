@@ -1,0 +1,22 @@
+{
+  "pilotStep0": [0, 200],
+  "pilotStep1": [200, 200],
+  "pilotStep2": [400, 200],
+  "pilotStep3": [600, 200],
+  "pilotStep4": [800, 200],
+  "pilotStep5": [1000, 200],
+  "pilotStep6": [1200, 200],
+  "pilotGrip": [1400, 205],
+  "pilotBrace": [1605, 205],
+  "pilotPlant": [1810, 245],
+  "pilotWall0": [2055, 175],
+  "pilotWall1": [2230, 175],
+  "pilotWall2": [2405, 175],
+  "pilotWall3": [2580, 175],
+  "pilotJump": [2755, 290],
+  "pilotKick": [3045, 305],
+  "pilotLand": [3350, 340],
+  "pilotJet": [3690, 410],
+  "pilotSlide": [4100, 600, 120, 560],
+  "pilotBoom": [4700, 750]
+}

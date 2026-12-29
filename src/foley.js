@@ -7,6 +7,7 @@ import step5 from '../assets/step5.wav';
 import jump from '../assets/jump.wav';
 import wallGrip from '../assets/wall-grip.wav';
 import pilotSound from '../assets/pilot-fx.wav';
+import pilotClips from './pilot-clips.json';
 import slide from '../assets/slide.wav';
 import gust from '../assets/sea.wav';
 import pass from '../assets/pass.wav';
@@ -56,14 +57,9 @@ function atmosphere(ac,key){
 }
 
 const clips={step0,step1,step2,step3,step4,step5,jump,wallGrip,slide,gust,pass};
-// Offset and length in milliseconds. One mono download and decode per pilot,
-// with a new source for each strike so overlapping strides can ring out.
-export const pilotClips={
-  pilotStep0:[0,235],pilotStep1:[235,235],pilotStep2:[470,235],
-  pilotGrip:[705,265],pilotBrace:[970,265],
-  pilotWall0:[1235,235],pilotWall1:[1470,235],
-  pilotJet:[1705,410],pilotLand:[2115,350],pilotBoom:[2465,750]
-};
+// Offset, length and optional loop bounds within the cue, all in ms.
+// scripts/pilot-foley.py writes the cue sheet and mono recording together.
+export {pilotClips};
 // An optional supplied recording is embedded in Toy and hashed on the web.
 const voice={};
 if(typeof __STRAND_CRY__!=='undefined'&&__STRAND_CRY__){
@@ -148,9 +144,12 @@ export class Foley {
   setPilot(enabled){
     if(this.pilot!==enabled){
       this.pilot=enabled;
-      this.pilotSteps=this.wallSteps=0;
+      this.boots=[0,1,2,3,4,5,6];
+      this.pilotSteps=0;
+      this.wallSteps=0;
       this.wallAt=this.gripAt=-Infinity;
       this.stopTrack('blast');
+      this.stopTrack('skid');
     }
     if(!enabled)return;
     prepareClip('pilot',pilotSound);
@@ -225,7 +224,11 @@ export class Foley {
     }
     // Let the red pool's initial splash cut through before the finish cue.
     const delay=key==='pass'&&chapter.id==='strand' ? .18 : 0;
-    if(cue)source.start(this.ac.currentTime,cue[0]/1000,cue[1]/1000);
+    if(cue&&loop){
+      source.loopStart=(cue[0]+cue[2])/1000;
+      source.loopEnd=(cue[0]+cue[3])/1000;
+      source.start(this.ac.currentTime,cue[0]/1000);
+    }else if(cue)source.start(this.ac.currentTime,cue[0]/1000,cue[1]/1000);
     else source.start(this.ac.currentTime+delay,offset);
     return {source,gain:gain.gain,rate:source.playbackRate,pan};
   }
@@ -299,7 +302,7 @@ export class Foley {
     if(this.skid&&(!p.slide||!active))this.stopTrack('skid');
     if(this.skid){
       this.skid.rate.setTargetAtTime(.78+Math.min(.52,p.speed*.016),now,.09);
-      this.skid.gain.setTargetAtTime(p.ground?.48:.025,now,.045);
+      this.skid.gain.setTargetAtTime(p.ground?(this.skid.level??.48):.025,now,.045);
     }
     if(this.vol!==volume){this.out.gain.setTargetAtTime(volume,now,.045);this.vol=volume}
     const mall=this.room==='mall',summer=this.room==='summer',rainy=this.room==='monument';
@@ -355,7 +358,22 @@ export class Foley {
     // A tall ledge can start its pull-over on the very same hand plant.
     if(time>=this.gripAt&&time-this.gripAt<.075)return;
     if(this.pilot&&this.buffers.pilot)
-      this.play(phase%2?'pilotBrace':'pilotGrip',.148,.93+Math.random()*.07);
+      this.play(phase%2?'pilotBrace':'pilotGrip',.187,.96+Math.random()*.06);
+  }
+  nextBoot(){
+    const bag=this.boots;
+    const index=this.pilotSteps%bag.length;
+    if(index===0){
+      // After the first shuffle a boot can move forward by at most three
+      // slots, so there are always at least three other steps between plays.
+      const span=this.pilotSteps===0?bag.length:4;
+      for(let i=0;i<bag.length-1;i++){
+        const j=i+Math.floor(Math.random()*Math.min(span,bag.length-i));
+        [bag[i],bag[j]]=[bag[j],bag[i]];
+      }
+    }
+    this.pilotSteps++;
+    return bag[index];
   }
   pilotEvent(name,amount,p){
     switch(name){
@@ -363,29 +381,35 @@ export class Foley {
         // The first wall stride can be emitted in the same tick as contact.
         if(p.wall&&p.time>=this.wallAt&&p.time-this.wallAt<.075)break;
         const force=Math.min(1.15,amount/9);
-        const rate=.94+.08*Math.random();
-        if(p.wall)this.play('pilotWall'+(this.wallSteps++%2),.125*force,rate);
-        else{
-          const index=[0,1,2,0,2,1][this.pilotSteps++%6];
-          this.play('pilotStep'+index,(index===0?.154:.13)*force,rate);
-        }
+        const rate=.984+.032*Math.random();
+        if(p.wall)this.play('pilotWall'+(this.wallSteps++%4),.178*force,rate);
+        else this.play('pilotStep'+this.nextBoot(),.213*force,rate);
         break;
       }
-      case 'land':this.play('pilotLand',Math.min(.32,amount*.025),.94);break;
-      case 'jump':this.play('pilotJet',.12,1.05);break;
-      case 'jet':this.play('pilotJet',.15,.93);break;
-      case 'vault':this.play('pilotGrip',p.vault?.grade==='perfect'?.126:.176,1.02);break;
-      case 'mantle':this.play('pilotBrace',.155,.97);this.play('pilotJet',.075,1.1);break;
-      case 'climb':this.gripAt=p.time;this.play('pilotGrip',.186,.95);break;
-      case 'wall':
+      case 'land':this.play('pilotLand',Math.min(.285,amount*.022),.98);break;
+      case 'jump':this.play('pilotJump',.142,1);break;
+      case 'jet':this.play('pilotJet',.136,.98);break;
+      case 'vault':this.play('pilotGrip',p.vault?.grade==='perfect'?.161:.215,1.04);break;
+      case 'mantle':this.play('pilotBrace',.224,.91);break;
+      case 'climb':this.gripAt=p.time;this.play('pilotGrip',.208,.94);break;
+      case 'wall': {
+        // A fast transfer between faces is another stride, not a new heavy plant.
+        const transfer=p.time>=this.wallAt&&p.time-this.wallAt<.56;
         this.wallAt=p.time;
-        this.play('pilotWall0',.18,.9+Math.random()*.08);
-        this.wallSteps=1;
+        if(transfer)this.play('pilotWall'+(this.wallSteps++%4),.205,.9+Math.random()*.06);
+        else this.play('pilotPlant',.17,.95+Math.random()*.09);
         break;
-      case 'kick':this.play('pilotBrace',.128,.96);this.play('pilotJet',.14,.99);break;
+      }
+      case 'kick':{
+        const quick=p.time>=this.wallAt&&p.time-this.wallAt<.075;
+        this.play('pilotKick',quick?.112:.171,.96+Math.random()*.06);
+        break;
+      }
       case 'slide':
-        this.play('pilotJet',.09,1.06);
-        return false; // retain the continuous surface friction
+        this.stopTrack('skid');
+        this.skid=this.play('pilotSlide',.19,1,true);
+        if(this.skid)this.skid.level=.157;
+        break;
       default:return false;
     }
     return true;
