@@ -108,15 +108,16 @@ export function showResultRanks(root,ranks,mapId){
 
 const markup=`
   <style>
+    .rankMine{row-gap:.5em;padding-bottom:0}
+    .rankMine .rankHint{grid-column:2/-1;margin:0;align-self:center;flex-wrap:wrap;row-gap:0}
+    .rankDelete[hidden]+.rankHint{grid-column:1/-1}
     .rankHint .rankSend{flex:none;min-height:32px;color:var(--gold);text-decoration:underline;text-underline-offset:.36em}
     .rankDelete{
-      flex:none;min-height:32px;color:#fff2ed;border:1px solid #da716a99;border-radius:.4em;
-      background:#a8302c;padding:.25em .72em;letter-spacing:.04em;margin-left:.45em
+      grid-column:1;place-self:center;min-height:32px;color:#fff2ed;border:1px solid #da716a99;border-radius:.4em;
+      background:#a8302c;padding:.25em .55em;letter-spacing:.02em;font-size:.79em;white-space:nowrap
     }
-    .rankLocalAction{text-align:center}
-    .rankLocalAction button{font-size:.88em;margin:0}
     .rankDelete:is(:hover,:focus-visible){background:#c7433d;color:#fff5f0;text-shadow:none}
-    .rankHint button:disabled{opacity:.55;cursor:default}
+    .rankMine button:disabled{opacity:.55;cursor:default}
     .rankConfirm{
       padding:0;margin:auto;width:min(90%,420px);max-height:calc(var(--usableH) - 14px);
       color:#ede9dd;background:#19221f;border:1px solid #bcb59e69;border-radius:12px;
@@ -134,10 +135,6 @@ const markup=`
     .rankDanger{background:#b63732;color:white}
     .rankDanger:disabled{cursor:default;background:#573331;color:#edb6b0}
     .rankDanger:enabled:is(:hover,:focus-visible){background:#cf443c;color:white}
-    @media(max-width:460px){
-      body:not(.sideways) .rankHint:has(.rankDelete:not([hidden])):has(.rankSend:not([hidden])){flex-wrap:wrap;row-gap:.25em}
-      body:not(.sideways) .rankHint:has(.rankDelete:not([hidden])):has(.rankSend:not([hidden])) span{width:100%}
-    }
     @media(max-height:440px),(max-width:440px){
       .rankConfirm{font-size:14px}
       .rankConfirmBody{padding:14px 18px}
@@ -150,17 +147,16 @@ const markup=`
     <button data-board="5">综合</button>
     ${singleMaps.map(({id,theme})=>`<button data-board="${boardFor(id)}">${theme}</button>`).join('')}
   </nav>
-  <section class="rankMine" aria-label="我的成绩" aria-live="polite"></section>
-  <div class="rankHint">
-    <span role="status"></span>
-    <button class="rankSend" hidden>提交本机成绩</button>
+  <section class="rankMine" aria-label="我的成绩" aria-live="polite">
     <button class="rankDelete" aria-haspopup="dialog" hidden>删除我的成绩</button>
-  </div>
+    <p class="rankHint">
+      <span role="status"></span>
+      <button class="rankSend" hidden>提交本机成绩</button>
+    </p>
+  </section>
   <div class="rankTools">
     <span class="rankCount"></span>
-    <select aria-label="综合榜展示用时"><option value="">累计用时</option>
-      ${publishedMaps.map(({id})=>`<option value="${id}">${label(id)}</option>`).join('')}
-    </select>
+    <select aria-label="综合榜展示用时" hidden></select>
     <button class="rankRefresh"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M17 9a7 7 0 1 0-1 5M17 3v6h-6"/></svg>刷新</button>
   </div>
   <div class="rankScroll" tabindex="0" role="region" aria-label="排行榜成绩">
@@ -174,23 +170,25 @@ export function showRanks(root,page,mapId){
   root.innerHTML=markup;
   const {ranks}=page,confirmation=deleteDialog(root);
   const find=s=>root.querySelector(s);
-  const sheet=find('.rankMine'),hint=find('.rankHint span'),send=find('.rankSend'),erase=find('.rankDelete');
+  const sheet=find('.rankMine'),notes=find('.rankHint'),hint=find('.rankHint span'),send=find('.rankSend'),erase=find('.rankDelete');
   const refresh=find('.rankRefresh'),count=find('.rankCount'),select=find('select');
   const tabs=find('.rankTabs'),head=find('thead tr'),body=find('tbody'),empty=find('.rankEmpty');
   const scroll=find('.rankScroll');
-  let all,eligible,account;
+  let all,eligible,account,offline;
   const published=publishedMaps.some(map=>map.id===mapId);
   let board=published?boardFor(mapId):5,generation=0,data,own,listError,mineError;
-  if(board===5&&published)select.value=mapId;
   function metric(title,value){
     const item=node('div');
     item.append(node('small','',title),node('strong','',value));
     return item;
   }
+  function metrics(rank,time,third){
+    // The second grid row stays under the same three columns while the table scrolls.
+    sheet.replaceChildren(rank,time,third,erase,notes);
+  }
   function draw(timesOnly=false){
     const overall=board===5,id=overall?select.value:RANK_MAPS[board-1];
     const {list=[],total}=data??{};
-    const offline=listError?.type==='offline';
     const times=offline?all:eligible;
     const mine=own?.ranked?own:null;
     const {counts,comparison}=overall?{}:participation(data,own);
@@ -205,33 +203,29 @@ export function showRanks(root,page,mapId){
     const slots=offline?maps.length:publishedMaps.length;
     const third=overall?metric(mine?'综合积分':'本机通关',mine?number(mine.score):Object.keys(times).length+' / '+slots):
       metric('距榜首',mine?.rank===1?'榜首':diff(mine,list[0]));
-    sheet.replaceChildren(metric(overall?'我的综合排名':'我的排名',rank),
+    metrics(metric(overall?'我的综合排名':'我的排名',rank),
       metric(localOnly?'本机'+(overall?label(id):'最佳'):overall?label(id):'最佳用时',clock(localOnly?device:online)),third);
-    erase.hidden=offline||!mine||typeof ranks.host.toy?.clearScore!=='function';
+    erase.hidden=offline?!id||!device:!mine||typeof ranks.host.toy?.clearScore!=='function';
+    erase.textContent=offline?'删除本机成绩':'删除我的成绩';
+    erase.setAttribute('aria-label',offline&&id?'删除「'+name(id)+'」本机成绩':erase.textContent);
     send.hidden=!own||missingNote||!better||typeof ranks.host.toy?.submitScore!=='function';
     send.textContent=overall?'提交本机各关成绩':'提交本机最佳';
-    hint.textContent=mineError?rankError(mineError):
+    hint.textContent=offline&&overall&&!id?'选择关卡用时可管理本机成绩':
+      mineError?rankError(mineError):
       missingNote?rankError({type:'old_note'}):
       !send.hidden&&mine?(overall?'本机有未同步的成绩':'本机最佳　'+clock(device)):
       overall&&id?'按综合积分排名，右侧显示'+name(id)+'用时。':
       overall?'每关 200 万分起，每秒减 120 分，按各关总积分排名。':
       own?.entered&&!device?'已参赛，通关后显示排名':
       !mine&&!device?'完成本关后即可上榜':comparison||'用时越短，排名越高。同分时先达成者在前。';
-    select.hidden=!overall||offline;
+    select.hidden=!overall;
     if(!timesOnly)scroll.scrollTop=0;
     if(offline){
       count.textContent='本机成绩';
       head.replaceChildren(node('th','','关卡'),node('th','','名称'),node('th','',''),node('th','','最佳用时'));
-      body.replaceChildren(...maps.map(({id,number,theme})=>{
-        const row=node('tr'),actions=node('td','rankLocalAction');
-        if(times[id]){
-          const button=node('button','rankDelete','删除');
-          button.setAttribute('aria-label','删除「'+theme+'」本机成绩');
-          button.setAttribute('aria-haspopup','dialog');
-          button.onclick=()=>askLocal(id,times[id]);
-          actions.append(button);
-        }
-        row.append(node('td','',number),node('td','rankLocal',theme),actions,node('td','rankTime',clock(times[id])));
+      body.replaceChildren(...maps.map(({id:course,number,theme})=>{
+        const row=node('tr',course===id?'rankSelf':'');
+        row.append(node('td','',number),node('td','rankLocal',theme),node('td'),node('td','rankTime',clock(times[course])));
         return row;
       }));
       empty.hidden=true;
@@ -264,7 +258,7 @@ export function showRanks(root,page,mapId){
     for(const tab of tabs.children)tab.setAttribute('aria-pressed',+tab.dataset.board===board);
     send.hidden=erase.hidden=select.hidden=true;
     refresh.disabled=true;
-    sheet.replaceChildren(metric('我的排名','—'),metric('最佳用时','—'),metric(board===5?'综合积分':'距榜首','—'));
+    metrics(metric('我的排名','—'),metric('最佳用时','—'),metric(board===5?'综合积分':'距榜首','—'));
     count.textContent='前 100 名';
     hint.textContent='';
     head.replaceChildren();body.replaceChildren();
@@ -278,6 +272,15 @@ export function showRanks(root,page,mapId){
     if(!active())return;
     data=top.value;listError=top.reason;
     own=me.value;mineError=me.reason;
+    const localOnly=listError?.type==='offline';
+    if(offline!==localOnly){
+      offline=localOnly;
+      // Offline records include courses without their own Toy board.
+      const choices=offline?maps:publishedMaps;
+      select.replaceChildren(new Option('累计用时',''),...choices.map(({id})=>new Option(label(id),id)));
+      select.setAttribute('aria-label',offline?'选择本机关卡成绩':'综合榜展示用时');
+      if(board===5&&(offline||published))select.value=mapId;
+    }
     erase.disabled=send.disabled=refresh.disabled=false;
     draw();
     return true;
@@ -298,7 +301,13 @@ export function showRanks(root,page,mapId){
     });
   }
   erase.onclick=()=>{
-    if(erase.disabled||erase.hidden||!own?.ranked)return;
+    if(erase.disabled||erase.hidden)return;
+    if(offline){
+      const id=board===5?select.value:RANK_MAPS[board-1];
+      if(id&&all[id])askLocal(id,all[id]);
+      return;
+    }
+    if(!own?.ranked)return;
     const active=currentView(),target=board,expected=own,overall=target===5;
     const label=overall?'综合榜':'「'+name(RANK_MAPS[target-1])+'」单关榜';
     confirmation.ask({
