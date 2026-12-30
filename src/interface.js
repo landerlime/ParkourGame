@@ -177,7 +177,7 @@ export function displayModal(page,type){
       primary('close',page.mode==='menu'?'返回选关':'返回结算');
   } else if(type==='result'){
     title=chapter.finale?chapter.theme:chapter.pinwheels?'夏日圆满':'穿越完成';
-    const sub=page.record?'新的个人最佳':('个人最佳　'+timeText(page.best?.time));
+    const sub=page.record?'新的个人最佳':page.best?'个人最佳　'+timeText(page.best.time):'暂无个人最佳';
     content=`<div class="resultStats"><div class="note win">${sub}</div><div class="resultTime">${timeText(p.time)}</div>`+
       '<div class="resultRanks" aria-live="polite"></div>'+
       [['实际水平路程',Math.round(p.travelled)+' m'],['最高地速',cmPerSecond(p.peak)+' cm/s'],chapter.pinwheels?['风车',p.cp+' / '+chapter.pinwheels.length]:['掉落次数',p.falls+' 次']].map(([k,v])=>`<div class="stat">${k}<b>${v}</b></div>`).join('')+
@@ -201,7 +201,7 @@ export function displayModal(page,type){
     $('close').focus({preventScroll:true});
     return;
   }
-  if(type==='ranks')page.refreshRanks=showRanks($('content'),page.ranks,chapter.id,page.localTimes());
+  if(type==='ranks')page.refreshRanks=showRanks($('content'),page,chapter.id);
   if(type==='result')page.refreshRanks=showResultRanks(root.querySelector('.resultRanks'),page.ranks,chapter.id);
   if(type==='options'){
     updateSkinOption(page);

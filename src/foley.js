@@ -257,18 +257,22 @@ export class Foley {
   }
   courtyard(now,p,exposure){
     if(!this.buffers.laughter)return;
-    // Four isolated, softly reverberant calls in one file. Keep quiet gaps
-    // between them and never start a new one underground or during assembly.
+    // Four groups of children running past, at their recorded pitch.
+    // Each 4.32 s slot includes a quiet tail before the next group.
     this.nextLaugh??=now+2+Math.random();
     if(now>=this.nextLaugh&&p.y>-3&&exposure>.18&&!p.mount){
       const i=this.lastLaugh==null?1:(this.lastLaugh+1+Math.floor(Math.random()*3))%4;
       this.lastLaugh=i;
-      const span=4.32,rate=.96+Math.random()*.055;
-      const voice=this.laughter=this.play('laughter',0,rate,false,i*span);
-      if(voice.pan)voice.pan.value=(i%2?-.18:.18)+this.treePan*.5;
-      voice.source.stop(now+span/rate);
+      const span=4.32;
+      const voice=this.laughter=this.play('laughter',0,1,false,i*span);
+      if(voice.pan){
+        const center=this.treePan*.5,side=i%2?-.24:.24;
+        voice.pan.setValueAtTime(center+side,now);
+        voice.pan.linearRampToValueAtTime(center-side,now+3.4);
+      }
+      voice.source.stop(now+span);
       voice.source.onended=()=>{if(this.laughter===voice)this.laughter=null};
-      this.nextLaugh=now+span/rate+9+Math.random()*11;
+      this.nextLaugh=now+span+9+Math.random()*11;
     }
     if(this.laughter){
       const courtyard=Math.min(1,Math.max(0,(p.y+6)/6));

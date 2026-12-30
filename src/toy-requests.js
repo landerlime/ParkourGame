@@ -9,7 +9,7 @@ export function toyRequests(host){
 const intervals={
   getCloudStorage:2000,setCloudStorage:1000,
   getAuthorRelation:2500,getVideoUserActions:2500,
-  getRankInfo:900,getRankList:900,getMyRank:250,submitScore:300
+  getRankInfo:900,getRankList:900,getMyRank:250,submitScore:300,clearScore:1000
 };
 const family=name=>name==='navigate'?'jump':name.endsWith('CloudStorage')?'cloud':
   name==='getAuthorRelation'||name==='getVideoUserActions'?'actions':'rank';

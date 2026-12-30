@@ -21,11 +21,12 @@ export function rankError(error){
     case 'offline':return '在 B 站 Toy 中打开即可查看在线榜单';
     case 'not_logged_in':return '登录 B 站后刷新，即可查看我的排名';
     case 'user_denied':return '未授权提交，成绩已保留在本机';
-    case 'unsupported':return '当前环境不支持此榜单';
+    case 'unsupported':return '当前环境不支持此榜单操作';
     case 'old_note':return '综合榜缺少分关明细，暂时无法合并成绩';
     case 'changed':return '榜单已变动，请刷新后重试';
     case 'cooldown':return '请间隔 5 秒再操作';
-    case 'busy':return '正在处理其他成绩，稍后可提交本机最佳';
+    case 'busy':return '正在处理其他成绩，请稍后重试';
+    case 'timeout':return '请求超时，请刷新榜单确认结果';
     case 'invalid_time':return '本次用时超出计分范围';
     default:return '连接失败，请稍后重试';
   }
@@ -104,14 +105,16 @@ export class ToyRanks {
       const data=await this.call('getMyRank',query(board),live);
       if(typeof data?.ranked!=='boolean'||data.ranked&&!validRank(data))throw failure('invalid');
       const entered=board!==5&&data.ranked&&data.score===ENTRY_SCORE;
-      if(live()&&(!data.ranked||entered)){
-        if(board===5)this.confirmed.clear();
-        else this.confirmed.delete(board);
-      }
+      if(live()&&(!data.ranked||entered))this.forgetConfirmed(board);
       // Don't let the entry sort order become a personal record, a first
       // finish or a time imported into the aggregate board.
       return entered?{ranked:false,entered:true}:data;
     });
+  }
+  forgetConfirmed(board){
+    // Every confirmed run depends on the aggregate board.
+    if(board===5)this.confirmed.clear();
+    else this.confirmed.delete(board);
   }
   list(board,force=false,active){
     return this.read('top'+board,force,active,async live=>{
@@ -173,6 +176,32 @@ export class ToyRanks {
   post(board,times){
     return this.write({board,score:scoreFor(board,times),scoreNote:encodeTimes(times)});
   }
+  clear(board,expected,active){
+    // Never let an empty or invalid selection fall back to Toy board 1.
+    if(!Number.isInteger(board)||board<1||board>5||expected?.ranked!==true||
+       !validRank(expected)||expected.score===ENTRY_SCORE)return Promise.reject(failure('changed'));
+    if(this.clearing)return Promise.reject(failure('busy'));
+    const generation=this.generation,sdk=this.host.toy;
+    const live=()=>generation===this.generation&&sdk===this.host.toy&&(!active||active());
+    const {score,scoreNote}=expected;
+    const task=this.busy.then(async()=>{
+      // Bind the confirmation to the exact personal result shown. Re-read it
+      // after earlier writes finish, without joining a pre-confirmation read.
+      if(!live()||await this.cache.get('me'+board)?.value!==expected)throw failure('changed');
+      const current=await this.call('getMyRank',query(board),live);
+      if(current?.ranked!==true||!validRank(current)||current.score!==score||current.scoreNote!==scoreNote)
+        throw failure('changed');
+      await this.call('clearScore',{boards:[board]},live);
+      if(generation!==this.generation)throw failure('changed');
+      this.cache.delete('me'+board);
+      this.cache.delete('top'+board);
+      this.entries.delete(board);
+      this.forgetConfirmed(board);
+    }).finally(()=>{this.clearing=false});
+    this.clearing=true;
+    this.busy=task.catch(()=>{});
+    return task;
+  }
   // Serialize runs, including when the player restarts during the first consent
   // prompt. Reading the current account's record prevents dropping other devices'
   // courses. Never attach local storage history to an automatic submission.
@@ -206,6 +235,9 @@ export class ToyRanks {
       let best=mergeTimes(previous,times);
       if(board!==5){
         const id=RANK_MAPS[board-1];
+        // The player may have cleared just this course. Its old time in the
+        // aggregate must not repopulate the single board on a slower finish.
+        best[id]=times[id];
         check();
         const own=await this.mine(board,true);
         if(own.ranked)hadScore=true;
@@ -221,14 +253,15 @@ export class ToyRanks {
             if(!current.ranked||current.score!==updated)throw failure('changed');
             overall=await this.mine(5,true);
             previous=overall.ranked?breakdown(overall):{};
-            best=previous;
+            best={...previous,[id]:-updated};
           }
           best=mergeTimes(best,{[id]:-updated});
         }
       }
       check();
       if(overall.ranked&&!Object.keys(previous).length)throw failure('old_note');
-      if(!overall.ranked||scoreFor(5,best)>overall.score)await this.post(5,best);
+      const aggregate=mergeTimes(previous,best);
+      if(!overall.ranked||scoreFor(5,aggregate)>overall.score)await this.post(5,aggregate);
       if(generation===this.generation)this.confirmed.set(board,{times:best,at:Date.now()});
       this.declined=false;
       // A score can predate the first-finish flag in cloud storage.

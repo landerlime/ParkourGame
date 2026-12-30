@@ -1,3 +1,4 @@
+import {prepareDialog} from './dialog.js';
 import {ChapterAccess,actions} from './unlocks.js';
 import {chapters,defaultMap,maps} from './maps/catalog.js';
 
@@ -5,47 +6,6 @@ const setting=name=>document.querySelector('meta[name="unlock-'+name+'"]')?.cont
 const unlockable=maps.filter(m=>m.id!==defaultMap&&!m.comingSoon).map(m=>m.theme).join('、');
 const padlock='<svg class="mapLock" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 10V7a5 5 0 0 1 10 0v3M10 13v4"/><rect x="2" y="10" width="16" height="10" rx="2"/></svg>';
 export const clockIcon='<svg class="mapClock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 5.7V12l4.2 2.7"/></svg>';
-
-// Older WebViews render <dialog> as ordinary content. Keep the same buttons,
-// focus and Escape behavior without relying on a native modal or backdrop.
-function prepareDialog(dialog){
-  if(typeof dialog.showModal==='function'&&typeof dialog.close==='function')return;
-  const layer=document.createElement('div');
-  layer.hidden=true;
-  layer.style.cssText='position:fixed;top:0;bottom:0;left:0;right:0;z-index:100;display:flex;background:#111b2c99;overflow:auto';
-  dialog.before(layer);
-  layer.append(dialog);
-  dialog.style.position='relative';
-  dialog.setAttribute('aria-modal','true');
-  if(!dialog.hasAttribute('role'))dialog.setAttribute('role','dialog');
-  let previous;
-  dialog.showModal=()=>{
-    if(!layer.hidden)return;
-    previous=document.activeElement;
-    layer.hidden=false;
-    dialog.setAttribute('open','');
-    dialog.querySelector('[autofocus]').focus({preventScroll:true});
-  };
-  dialog.close=()=>{
-    if(layer.hidden)return;
-    layer.hidden=true;
-    dialog.removeAttribute('open');
-    if(previous?.isConnected)previous.focus({preventScroll:true});
-    dialog.onclose?.();
-  };
-  layer.onclick=e=>{if(e.target===layer)dialog.close()};
-  layer.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){
-      e.stopPropagation();e.preventDefault();
-      dialog.close();
-    }else if(e.key==='Tab'){
-      e.preventDefault();
-      const buttons=[...dialog.querySelectorAll('button:enabled')];
-      const i=buttons.indexOf(document.activeElement);
-      buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();
-    }
-  },true);
-}
 
 export class ChapterGate{
   constructor(page){

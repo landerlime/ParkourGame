@@ -12,6 +12,7 @@ function adapter(allowed=()=>true){
   return {
     disk,writes,
     read(k){return structuredClone(disk.get(k)??null)},
+    remove(k){disk.delete(k);return true},
     save(k,best){
       writes.push(k);
       if(!allowed(best))return false;
@@ -42,6 +43,47 @@ test('time, legacy ghost and Base64 replay persist together under the existing c
   const improved=store.save(key,{...saved,time:50},null);
   assert.equal(improved.time,50);
   assert.equal(replayBytes(improved),null);
+});
+
+test('deleting a confirmed best removes only that course, including its ghost and replay',()=>{
+  const storage=adapter(),store=new BestStore(storage);
+  const other=['best-shift-office','playtest-'+key,'best-nap-older','preferences'];
+  for(const id of other)storage.disk.set(id,{time:30});
+  store.save(key,result,packet);
+  assert.equal(store.remove(key,ticks),true);
+  assert.equal(storage.disk.has(key),false);
+  assert.equal(store.read(key),null);
+  assert.equal(new BestStore(storage).read(key),null);
+  assert.equal(store.remove(key,ticks),false);
+  for(const id of other)assert.deepEqual(storage.disk.get(id),{time:30});
+  assert.equal(store.save(key,{time:60},null).time,60);
+});
+
+test('a stale or invalid confirmation cannot delete an improved record from another tab',()=>{
+  const storage=adapter(),store=new BestStore(storage);
+  store.save(key,result,packet);
+  const faster=new BestStore(storage).save(key,{time:result.time-1/120},null);
+  for(const expected of [ticks,0,undefined,String(ticks-1),NaN]){
+    assert.equal(store.remove(key,expected),false);
+    assert.deepEqual(store.read(key),faster);
+  }
+  assert.equal(store.remove(key,ticks-1),true);
+});
+
+test('quota fallbacks are cleared only once local deletion succeeds',()=>{
+  for(const memoryOnly of [false,true]){
+    const storage=adapter(best=>!memoryOnly&&!best.replay),store=new BestStore(storage);
+    const best=store.save(key,result,packet);
+    const remove=storage.remove;
+    storage.remove=()=>false;
+    assert.equal(store.remove(key,ticks),false);
+    assert.deepEqual(store.read(key),best);
+    assert.equal(storage.disk.has(key),!memoryOnly);
+    storage.remove=remove;
+    assert.equal(store.remove(key,ticks),true);
+    assert.equal(store.read(key),null);
+    assert.equal(storage.disk.has(key),false);
+  }
 });
 
 test('old personal bests keep their ghosts and a matching finish can supply missing replay data',()=>{

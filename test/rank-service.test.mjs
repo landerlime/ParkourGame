@@ -13,11 +13,15 @@ const immediate={async run(method,send,active){
 
 // Like Toy's all-time boards, keep the old note on a tie or slower run.
 function fixture(requests=immediate){
-  const records=new Map(),reads=[],writes=[];
+  const records=new Map(),reads=[],writes=[],clears=[];
   const toy={
     async getMyRank({board}){
       reads.push(board);
       return records.get(board)??unranked;
+    },
+    async clearScore(req){
+      clears.push(req);
+      for(const board of req.boards)records.delete(board);
     },
     async submitScore(req){
       writes.push(req);
@@ -27,7 +31,7 @@ function fixture(requests=immediate){
       return {score:records.get(board).score};
     }
   };
-  return {ranks:new ToyRanks({toy},requests),records,toy,reads,writes};
+  return {ranks:new ToyRanks({toy},requests),records,toy,reads,writes,clears};
 }
 
 test('starting a published course registers once per board without writing any aggregate',async()=>{
@@ -216,6 +220,118 @@ test('failed reads are retryable and do not silently become empty leaderboards',
   await assert.rejects(ranks.mine(2),{type:'invalid'});
   host.toy.getMyRank=()=>unranked;
   assert.deepEqual(await ranks.mine(2),unranked);
+});
+
+test('clearing my single board refreshes entries and lists without restoring a faster aggregate time',async()=>{
+  const {ranks,toy,records,clears}=fixture();
+  toy.getRankInfo=({board})=>({total:Number(records.has(board)),list:[]});
+  await ranks.enter('nap');
+  await ranks.submit(4,{nap:5000});
+  const overall=await ranks.mine(5);
+  assert.equal((await ranks.list(4)).total,1);
+  const mine=await ranks.mine(4);
+  records.set(4,{...mine,rank:118}); // My rank can change without a new score.
+  await ranks.clear(4,mine);
+  assert.deepEqual(clears,[{boards:[4]}]);
+  assert.deepEqual(await ranks.mine(4),unranked);
+  assert.equal((await ranks.list(4)).total,0);
+  assert.equal(records.get(5),overall);
+  await ranks.enter('nap');
+  assert.equal(records.get(4).score,ENTRY_SCORE);
+  for(const nap of [6000,5500]){
+    await ranks.submit(4,{nap});
+    assert.equal(records.get(4).score,-nap);
+    assert.equal(records.get(4).scoreNote,'t1|nap:'+nap);
+    assert.equal(records.get(5),overall);
+  }
+});
+
+test('clearing the aggregate preserves single boards and invalidates every confirmed run',async()=>{
+  const {ranks,records,clears}=fixture();
+  await ranks.submit(1,{strand:5900});
+  await ranks.submit(3,{summer:3500});
+  await ranks.clear(5,await ranks.mine(5));
+  assert.deepEqual(clears,[{boards:[5]}]);
+  assert.equal(records.get(1).score,-5900);
+  assert.equal(records.get(3).score,-3500);
+  assert.deepEqual(await ranks.mine(5),unranked);
+  assert.equal(ranks.confirmed.size,0);
+});
+
+test('clear requires the personal record displayed for that board and rechecks its score before writing',async()=>{
+  const {ranks,records,clears}=fixture();
+  records.set(1,ranked(-5800));
+  records.set(2,ranked(-5800));
+  records.set(3,ranked(ENTRY_SCORE));
+  const mine=await ranks.mine(1);
+  await ranks.mine(2);
+  for(const board of [undefined,0,6,1.5,'1',2]){
+    await assert.rejects(ranks.clear(board,mine),{type:'changed'});
+  }
+  for(const board of [3,4])await assert.rejects(ranks.clear(board,await ranks.mine(board)),{type:'changed'});
+  for(const updated of [ranked(-5600),ranked(-5800,'other'),unranked,{...mine,ranked:'true'}]){
+    records.set(1,updated);
+    await assert.rejects(ranks.clear(1,mine),{type:'changed'});
+  }
+  records.set(1,mine);
+  ranks.invalidate();
+  await assert.rejects(ranks.clear(1,mine),{type:'changed'});
+  assert.deepEqual(clears,[]);
+});
+
+test('a queued clear checks the account and active view again when the request is dispatched',async()=>{
+  for(const leave of ['account','view']){
+    const queued=Promise.withResolvers(),release=Promise.withResolvers();
+    const {ranks,records,clears}=fixture({async run(method,send,active){
+      if(method==='clearScore'){
+        queued.resolve();
+        await release.promise;
+      }
+      return immediate.run(method,send,active);
+    }});
+    let visible=true;
+    records.set(1,ranked(-5200));
+    const mine=await ranks.mine(1),job=ranks.clear(1,mine,()=>visible);
+    await queued.promise;
+    await assert.rejects(ranks.clear(1,mine),{type:'busy'});
+    if(leave==='account')ranks.invalidate();
+    else visible=false;
+    release.resolve();
+    await assert.rejects(job,{type:'changed'});
+    assert.deepEqual(clears,[]);
+  }
+});
+
+test('a pending finish cannot be deleted using the previous confirmation',async()=>{
+  const {ranks,records,toy,clears}=fixture();
+  records.set(1,ranked(-6200));
+  const mine=await ranks.mine(1),post=toy.submitScore;
+  const posted=Promise.withResolvers(),release=Promise.withResolvers();
+  toy.submitScore=async req=>{posted.resolve();await release.promise;return post(req)};
+  const run=ranks.submit(1,{strand:5000});
+  await posted.promise;
+  const job=ranks.clear(1,mine);
+  release.resolve();
+  await run;
+  await assert.rejects(job,{type:'changed'});
+  assert.equal(records.get(1).score,-5000);
+  assert.deepEqual(clears,[]);
+});
+
+test('clear failures leave the original score and write queue available for an explicit retry',async()=>{
+  const {ranks,toy,records,clears}=fixture();
+  records.set(1,ranked(-5400));
+  const mine=await ranks.mine(1),clear=toy.clearScore;
+  toy.clearScore=undefined;
+  await assert.rejects(ranks.clear(1,mine),{type:'unsupported'});
+  toy.clearScore=()=>{throw {type:'http_error',code:307044}};
+  await assert.rejects(ranks.clear(1,mine),{code:307044});
+  await ranks.busy;
+  assert.equal(await ranks.mine(1),mine);
+  assert.deepEqual(clears,[]);
+  toy.clearScore=clear;
+  await ranks.clear(1,mine);
+  assert.deepEqual(clears,[{boards:[1]}]);
 });
 
 test('pending reads coalesce, while force, expiry and successful posts refresh the relevant cache',async t=>{

@@ -1,4 +1,5 @@
 import {MAX_BYTES} from './replay-codec.js';
+import {DT} from './physics.js';
 
 // Only the localStorage envelope uses Base64. Upload the original bytes.
 function base64(bytes){
@@ -38,6 +39,16 @@ export class BestStore {
        memory.time===saved.time&&(memory.replay||!saved.replay)))return memory;
     this.pending.delete(key);
     return saved;
+  }
+  remove(key,expectedTicks){
+    // Re-read after the confirmation dialogs. A faster run from another tab
+    // belongs to a different confirmation, even on the same course.
+    const best=this.read(key);
+    if(!best||!Number.isSafeInteger(expectedTicks)||expectedTicks<1||
+       Math.round(best.time/DT)!==expectedTicks)return false;
+    if(!this.storage.remove(key))return false;
+    this.pending.delete(key);
+    return true;
   }
   save(key,result,bytes,old=this.read(key)){
     if(!valid(result))throw Error('Invalid result');

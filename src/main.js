@@ -31,7 +31,8 @@ const cache=new SceneCache((matchMedia('(pointer: coarse)').matches?64:128)*1024
 // Keep the existing storage namespace so previous runs and settings remain available.
 const storage={
   read(k){try{return JSON.parse(localStorage.getItem('skyrift-courts-03-'+k))}catch{return null}},
-  save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}}
+  save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}},
+  remove(k){try{localStorage.removeItem('skyrift-courts-03-'+k);return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
   ...climbAngleDefaults,
@@ -66,7 +67,8 @@ const initial=initialMap(query.get('map'));
 const playtest=__DEV__&&(!__WEB__||query.has('playtest'));
 const records=new BestStore(__DEV__&&playtest?{
   read:key=>storage.read('playtest-'+key),
-  save:(key,value)=>storage.save('playtest-'+key,value)
+  save:(key,value)=>storage.save('playtest-'+key,value),
+  remove:key=>storage.remove('playtest-'+key)
 }:storage);
 const canvas=$('world');
 const page={
@@ -85,6 +87,18 @@ const page={
       if(best)times[map.id]=Math.round(best.time/DT);
     }
     return times;
+  },
+  deleteLocalBest(id,expectedTicks){
+    const map=maps.find(m=>m.id===id);
+    if(!map||!records.remove(courseKey(map),expectedTicks))return false;
+    if(id===chapter.id){
+      this.best=null;
+      this.record=false;
+      this.ghost.pivot.visible=false;
+      this.showSelection(chapter,null);
+      this.needsDraw=true;
+    }
+    return true;
   },
   mode:'menu',modal:'',settings,record:false,
   best:null,loading:false,replay:null,capture:null,
@@ -444,9 +458,9 @@ const page={
   },
   finish(){
     const p=this.player;
-    // A second tab may have improved the best while this run was active.
+    // A second tab may have improved or deleted the best during this run.
     const key=courseKey();
-    this.best=records.read(key)??this.best;
+    this.best=records.read(key);
     const first=this.gate.access.firstFinish(!this.best&&!maps.some(map=>records.read(courseKey(map))));
     this.record=!this.best||p.time<this.best.time;
     if(this.record||(!this.best.replay&&p.time===this.best.time)){

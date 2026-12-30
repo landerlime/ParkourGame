@@ -379,7 +379,6 @@ body[data-mode=replay] #pauseBtnWrap{display:none}
 .rankMine div:first-child strong{color:var(--gold)}
 .rankHint,.rankTools,.rankRefresh,.rankPlayer div{display:flex;align-items:center}
 .rankHint{justify-content:center;gap:.5em;min-height:36px;letter-spacing:.05em;font-size:.79em;line-height:1.45;color:#c3c4b8;text-align:center}
-.rankHint button{flex:none;min-height:36px;color:var(--gold);text-decoration:underline;text-underline-offset:.36em}
 .rankTools{justify-content:space-between;flex-wrap:wrap;gap:.65em;min-height:44px;margin-top:.8vh;color:var(--paper);font-size:.87em;border-bottom:1px solid var(--line)}
 .rankTools select{margin-left:auto;background-color:transparent;border:0;color:var(--gold);min-height:36px;max-width:45%}
 .rankTools option{background:#1c221f}
@@ -441,7 +440,7 @@ body[data-mode=replay] #pauseBtnWrap{display:none}
   #overlay[data-type=ranks] #close,.rankTabs button,.rankRefresh,.rankTools select{min-height:32px}
   .rankMine{padding:6px 0;align-items:baseline}
   .rankMine strong{font-size:1.33em;margin:0}
-  .rankHint,.rankHint button{min-height:23px}
+  .rankHint,.rankHint .rankSend{min-height:23px}
   .rankTools{margin-top:0;min-height:32px}
   .rankScroll th{line-height:2.2}
   .rankScroll td{height:39px}
@@ -595,7 +594,7 @@ body[data-mode=replay] #pauseBtnWrap{display:none}
   #followPrompt .followClose{top:6px;right:6px}
 }
 /* Native modal dialogs escape the body's transform into the top layer. */
-body.sideways :is(#followPrompt,.unlockFailure):modal{
+body.sideways :is(#followPrompt,.unlockFailure,.rankConfirm):modal{
   rotate:90deg;translate:-50% -50%;margin:0;inset:auto;
   left:calc(50% + (var(--safeB) - var(--safeT))/2);
   top:calc(50% + (var(--safeL) - var(--safeR))/2);
