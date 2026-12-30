@@ -1,5 +1,9 @@
 varying vec3 skyRay;
 void main(){
+  if(quality<-.5){
+    gl_FragColor=vec4(nearSky(normalize(skyRay)),1.);
+    return;
+  }
   vec3 ray=normalize(skyRay);
   float h=max(0.,ray.y);
   vec2 p=ray.xz*.124/(h+.17)+vec2(.23+time*.00072,.422);

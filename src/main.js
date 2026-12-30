@@ -16,12 +16,14 @@ import {Foley,prepareAudio} from './foley.js';
 import {SpeedMeter} from './speed-meter.js';
 import {layoutSpeedBlur} from './speed-blur.js';
 import {Controls} from './input.js';
+import {loadBindings} from './key-bindings.js';
+import {moveModes} from './touch-movement.js';
 import {TouchLayout} from './touch-layout.js';
 import {TouchHaptics} from './touch-haptics.js';
 import {bindViewport,viewport} from './viewport.js';
 import {clamp,rainAmount,selectLevel,chapter} from './level.js';
 import {maps,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
-import {$,displayModal,say,updateAudio,updateRecord,updateSkinOption,screenButton,hud,plungeOpacity} from './interface.js';
+import {$,displayModal,say,updateShortcuts,updateAudio,updateRecord,updateSkinOption,updateGyroOption,screenButton,hud,plungeOpacity} from './interface.js';
 import {SceneCache,prepareScene} from './scene-cache.js';
 import {showLoading,progress,reveal,hideLoading,failed} from './loading.js';
 
@@ -32,7 +34,8 @@ const storage={
   save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
-  touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
+  touchMoveMode:'fixed',touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
+  gyro:false,gyroSensX:1,gyroSensY:.75,
   crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,skin:'default',speedBlur:true,
   quality:matchMedia('(pointer: coarse)').matches?0:1,volume:.7,music:.45,muted:false,limbs:true,ghost:false,invert:false};
 const settings={...defaults};
@@ -40,8 +43,11 @@ const knownSetting=key=>Object.prototype.hasOwnProperty.call(defaults,key);
 const saved=storage.read('preferences')||{};
 for(const [key,initial] of Object.entries(defaults)){
   const val=saved[key];
+  if(key==='quality'&&![-1,0,1,2].includes(val))continue;
   if(key==='crosshairColor'&&!/^#[0-9a-f]{6}$/i.test(val))continue;
   if(key==='skin'&&!Object.prototype.hasOwnProperty.call(skinNames,val))continue;
+  if(key==='touchMoveMode'&&!Object.prototype.hasOwnProperty.call(moveModes,val))continue;
+  if((key==='gyroSensX'||key==='gyroSensY')&&(!Number.isFinite(val)||val<0||val>3))continue;
   if(typeof val===typeof initial)settings[key]=val;
 }
 // Carry the old shared sensitivity over to mobile on first use.
@@ -63,6 +69,12 @@ const records=new BestStore(__DEV__&&playtest?{
 const canvas=$('world');
 const page={
   layout:new TouchLayout(storage,settings),haptics:new TouchHaptics(),
+  bindings:loadBindings(storage.read('keybindings')),
+  setBindings(keys){
+    this.bindings=keys;
+    updateShortcuts(keys);
+    return storage.save('keybindings',keys);
+  },
   ranks:new ToyRanks(playtest?{}:window),
   localTimes(){
     const times={};
@@ -134,7 +146,7 @@ const page={
       const best=records.read(courseKey(m));
       this.showSelection(m,best);
       await showLoading(settings.motion);
-      const scene=prepareCourse(m.id).then(()=>prepareScene(m.id,cache,first,progress)).then(data=>{
+      const scene=prepareCourse(m.id).then(()=>prepareScene(m.id,cache,first,progress,settings.quality<0)).then(data=>{
         progress('正在载入场景资源',.76);
         return data;
       });
@@ -219,8 +231,14 @@ const page={
     this.set('muted',!off);
     if(!this.inMenu())say(off?'声音已开启':'已静音',1250);
   },
+  gyroChanged(status){
+    const enabled=status==='ready';
+    if(settings.gyro!==enabled)this.set('gyro',enabled);
+    updateGyroOption(status);
+  },
   setTouch(){
     const show=this.controls.touch&&this.mode==='run';
+    this.controls.gyro.sync(this.controls.touch&&this.playable());
     $('touch').hidden=!show;document.body.classList.toggle('touching',show);
     this.layout.mount(this.modal==='layout'?$('layoutArea'):show&&!this.modal?$('touch'):null);
   },
@@ -281,6 +299,7 @@ const page={
     $('home').hidden=!home;
     $('utilities').hidden=!home;
     $('hud').hidden=home||!!this.modal;
+    $('speedBlur').toggleAttribute('data-lite',settings.quality<0);
     this.equip();
     $('watchBar').hidden=!this.replay;
     $('crosshair').hidden=!(this.playable()||this.replay)||!settings.crosshair;
@@ -342,12 +361,14 @@ const page={
     if(home&&settings.motion)$('flash').animate?.([{opacity:.9},{opacity:0}],{duration:460,easing:'ease-out'});
     this.controls.lock();
     this.resetClock();
+    if(!playtest&&(window.toy||window.toyReady))this.ranks.enter(chapter.id);
   },
   resetClock(){
     this.last=performance.now();this.acc=0;
   },
   open(dialog,map=chapter){
     if(!dialog)return;
+    if(dialog==='layout')this.layoutFrom=this.modal;
     this.modal=dialog;this.modalMap=map;this.controls.unlock();say('');
     this.sync();
   },
@@ -355,11 +376,16 @@ const page={
     if(this.replay){this.replay.setPaused(true);return}
     if(!this.modal && this.mode!=='menu')this.open('pause');
   },
-  resume(){
+  returnToCheckpoint(){
+    if(this.modal==='pause')return this.resume(true);
+    if(this.playable())this.player.returnToCheckpoint();
+  },
+  resume(toCheckpoint=false){
     if(this.mode==='menu'||this.player.complete)return;
-    if(this.waitForAccess(chapter,()=>this.resume()))return;
+    if(this.waitForAccess(chapter,()=>this.resume(toCheckpoint)))return;
     if(this.gate.access.status(chapter.id)!=='playable')return this.open('unlock');
     this.modal='';this.controls.clear();
+    if(toCheckpoint)this.player.returnToCheckpoint();
     this.foley.unlock();this.sync();
     this.controls.lock();
     this.resetClock();
@@ -371,7 +397,7 @@ const page={
       document.querySelector('[data-open=characters]').focus({preventScroll:true});
       return;
     }
-    if(this.modal==='layout')return this.open('options');
+    if(this.modal==='layout')return this.open(this.layoutFrom);
     if(this.modal==='unlock'||this.modal==='comingSoon'){
       const failure=$('dialog').querySelector('.unlockFailure[open]');
       if(failure){failure.close();return}
@@ -513,16 +539,17 @@ const page={
     screenButton();
   },
   boot(models,noise) {
-    this.view=new View(canvas,models,noise);
+    this.view=new View(canvas,models,noise,settings.quality);
     this.equip();
-    this.view.quality(settings.quality);
     this.player=new Runner((e,n)=>this.event(e,n));
     this.controls=new Controls(this);
+    updateShortcuts(this.bindings);
     bindReplayControls(this);
     $('watchBest').onclick=()=>this.watchBest();
     $('start').onclick=()=>this.start();
     $('audioBtn').onclick=()=>this.mute();
     $('pauseBtn').onclick=()=>this.pause();
+    $('checkpoint').onclick=()=>this.returnToCheckpoint();
     $('restart').onclick=()=>this.start();
     $('close').onclick=()=>this.escape();
     $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))this.escape()});
@@ -532,6 +559,7 @@ const page={
       if(!id)return;
       if(id==='close')this.escape();
       if(id==='defaults'){
+        this.controls.gyro.disable();
         if(this.controls.touch)this.layout.reset(true);
         Object.assign(settings,defaults);this.set('quality',defaults.quality);this.sync();
       }
@@ -540,6 +568,7 @@ const page={
       if(id==='menu')this.menu();
       if(id==='watch')this.watchBest();
       if(id==='next')this.next();
+      if(id==='checkpoint')this.returnToCheckpoint();
       if(id==='restart')this.start();
       if(id==='resume')this.resume();
     });

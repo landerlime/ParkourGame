@@ -41,7 +41,7 @@ vec3 concreteLight(vec2 uv,vec3 ray,float dist,vec3 albedo,vec3 n,float kind){
   vec2 wrap=irradianceAt(P+n*1.82);
   float openAir=clamp(.61*l.x+.39*wrap.x,.0,1.);
   float ao=.73+.27*smoothstep(.015,.78,l.x+.75*l.y);
-  float sun=incidence>.01?sunTest(P,n):0.;
+  float sun=incidence>.01?sunTest(P,n,openAir):0.;
   float key=incidence*sun*(1.-rain*.82);
   float indoor=smoothstep(.045,.57,openAir);
   float sky=.32+.64*sqrt(openAir)+.08*n.x+.17*n.y;

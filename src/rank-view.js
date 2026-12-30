@@ -1,7 +1,7 @@
 import {timeText} from './level.js';
 import {DT} from './physics.js';
 import {chapters,maps} from './maps/catalog.js';
-import {RANK_MAPS,boardFor,mergeTimes,scoreFor} from './rank-score.js';
+import {RANK_MAPS,boardFor,mergeTimes,passedPercent,scoreFor} from './rank-score.js';
 import {breakdown,publishedMaps,publishedTimes,rankError} from './rank-service.js';
 
 const name=id=>chapters[id].theme;
@@ -51,6 +51,60 @@ function resultRow(row,first,overall,id){
 
 // Display in chapter order, but keep each map's original Toy board ID.
 const singleMaps=publishedMaps.filter(map=>boardFor(map.id)!==5);
+
+function participation(data,own){
+  const {total,finishers}=data??{};
+  const rank=own?.ranked?own.rank:null;
+  // Toy caches the public list and the account's rank separately.
+  if(total==null||rank>total||(!total&&own?.entered))return {};
+  const known=finishers!=null&&finishers>=(rank??0)&&!(own?.entered&&finishers===total);
+  const percent=passedPercent(rank,total);
+  return {
+    counts:number(total)+' 人参赛'+(known?' · '+number(finishers)+' 人过关':''),
+    comparison:percent?'你超越了 '+percent+' 的玩家':''
+  };
+}
+
+// Reuse the same board reads when opening the leaderboard from the result.
+// A short-lived result (restart or next map) needs no extra SDK traffic.
+export function showResultRanks(root,ranks,mapId){
+  if(!singleMaps.some(map=>map.id===mapId)||!(ranks.host.toy||ranks.host.toyReady))return;
+  const board=boardFor(mapId);
+  let generation=0;
+  async function load(){
+    const current=++generation,account=ranks.generation;
+    const active=()=>root.isConnected&&current===generation&&account===ranks.generation;
+    root.replaceChildren();
+    await new Promise(resolve=>setTimeout(resolve,450));
+    await ranks.busy;
+    if(!active())return;
+    const best=ranks.confirmed.get(board)?.times[mapId];
+    // Public and personal results can still describe the run before this
+    // one. Retry once after Toy's cache window, only for a visible result.
+    for(const retry of [false,true]){
+      const [top,me]=await Promise.allSettled([ranks.list(board,retry,active),ranks.mine(board,retry,active)]);
+      if(!active())return;
+      const data=top.value,own=me.value;
+      if(data?.total==null)return;
+      const stalePersonal=best&&own&&(!own.ranked||own.score < -best);
+      const staleList=best&&own?.ranked&&(own.rank>data.total||
+        (own.rank<=100&&data.list[own.rank-1]?.score!==own.score));
+      if(!retry&&(stalePersonal||staleList)){
+        await new Promise(resolve=>setTimeout(resolve,5000));
+        if(!active())return;
+        continue;
+      }
+      const {counts,comparison}=participation(staleList||stalePersonal?{total:data.total}:data,stalePersonal?null:own);
+      if(!counts||!data.total)return;
+      root.append(node('span','',counts));
+      if(comparison)root.append(node('div','','第 '+number(own.rank)+' 名 · '+comparison));
+      return;
+    }
+  }
+  load();
+  return load;
+}
+
 const markup=`
   <nav class="rankTabs" aria-label="选择排行榜">
     <button data-board="5">综合</button>
@@ -94,6 +148,7 @@ export function showRanks(root,ranks,mapId,local){
     const offline=listError?.type==='offline';
     const times=offline?all:eligible;
     const mine=own?.ranked?own:null;
+    const {counts,comparison}=overall?{}:participation(data,own);
     const saved=overall?breakdown(mine):{};
     const missingNote=overall&&mine&&!Object.keys(saved).length;
     const device=summary(times,id);
@@ -101,7 +156,7 @@ export function showRanks(root,ranks,mapId,local){
     const better=overall?scoreFor(5,mergeTimes(saved,times))>(mine?.score??0):
       device&&(!mine||device<online);
     const localOnly=!mine&&!!device;
-    const rank=mine?number(mine.rank):mineError?.type==='not_logged_in'?'未登录':own?'未上榜':'—';
+    const rank=mine?number(mine.rank):own?.entered?'未通关':mineError?.type==='not_logged_in'?'未登录':own?'未上榜':'—';
     const slots=offline?maps.length:publishedMaps.length;
     const third=overall?metric(mine?'综合积分':'本机通关',mine?number(mine.score):Object.keys(times).length+' / '+slots):
       metric('距榜首',mine?.rank===1?'榜首':diff(mine,list[0]));
@@ -114,7 +169,8 @@ export function showRanks(root,ranks,mapId,local){
       !send.hidden&&mine?(overall?'本机有未同步的成绩':'本机最佳　'+clock(device)):
       overall&&id?'按综合积分排名，右侧显示'+name(id)+'用时。':
       overall?'每关 200 万分起，每秒减 120 分，按各关总积分排名。':
-      !mine&&!device?'完成本关后即可上榜':'用时越短，排名越高。同分时先达成者在前。';
+      own?.entered&&!device?'已参赛，通关后显示排名':
+      !mine&&!device?'完成本关后即可上榜':comparison||'用时越短，排名越高。同分时先达成者在前。';
     select.hidden=!overall||offline;
     if(!timesOnly)scroll.scrollTop=0;
     if(offline){
@@ -128,7 +184,7 @@ export function showRanks(root,ranks,mapId,local){
       empty.hidden=true;
       return;
     }
-    count.textContent='前 100 名'+(total==null?'':' · '+number(total)+' 人参赛');
+    count.textContent=counts||'前 100 名'+(overall&&total!=null?' · '+number(total)+' 人上榜':'');
     head.replaceChildren(...['排名','玩家',overall?'综合积分':'距榜首',overall?label(id):'最佳用时'].map(t=>node('th','',t)));
     if(overall)head.firstChild.prepend(node('span','rankPrefix','综合'));
     // A different time column uses the same players and lazy avatar images.

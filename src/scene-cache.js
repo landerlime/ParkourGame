@@ -63,12 +63,12 @@ async function bake(input,progress){
   }finally{selectLevel(input.map.id)}
 }
 
-export async function prepareScene(id,cache,noise,progress){
+export async function prepareScene(id,cache,noise,progress,near=false){
   const cached=cache.take(id);
   if(cached){
     selectLevel(id);
     progress('正在还原场景',.74);
     return cached;
   }
-  return bake({...sceneInput(id),noise},progress);
+  return bake({...sceneInput(id),noise,near},progress);
 }

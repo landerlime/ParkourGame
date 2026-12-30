@@ -5,7 +5,7 @@
   if((k==40||k==41)&&texture2D(signs,st).r<.34)discard;
   vec3 sun=normalize(directLight),R=reflect(ray,n);
   float sky=irradianceAt(P+.76*n).x;
-  float direct=sunTest(P,n)*max(0.,dot(n,sun));
+  float direct=sunTest(P,n,sky)*max(0.,dot(n,sun));
   float edge=pow(1.-sat(dot(-ray,n)),4.);
   float sparkle=pow(sat(dot(R,sun)),72.);
   float flecking=flecks(uv);

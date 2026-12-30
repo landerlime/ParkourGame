@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runner,DT,tune} from '../src/physics.js';
 import {Controls} from '../src/input.js';
+import {defaultBindings} from '../src/key-bindings.js';
 import {selectLevel} from '../src/level.js';
 import {SpeedMeter} from '../src/speed-meter.js';
 
@@ -9,21 +10,21 @@ selectLevel('race');
 const run={forward:1},jump={...run,jump:true},slide={...run,crouch:true,slide:true};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 
-function keysOnDeck(){
+function keysOnDeck(bindings){
   const events=[];
   const p=Object.assign(new Runner(e=>events.push(e)),{x:0,z:-10,vz:tune.ground});
   const c=Object.assign(Object.create(Controls.prototype),{
     keys:new Set(),forward:0,strafe:0,pointers:{jump:new Set(),slide:new Set()},
-    page:{player:p,settings:{wallAlign:true},playable:()=>true,inMenu:()=>false}
+    page:{bindings,player:p,settings:{wallAlign:true},playable:()=>true,inMenu:()=>false}
   });
   const down=code=>c.down({code,preventDefault(){}});
   down('KeyW');
   return {p,events,down,up:code=>c.keys.delete(code),step:()=>p.tick(c.read())};
 }
 
-test('W with either Ctrl or C slides on the first grounded frame even after a full jump hold',()=>{
-  for(const key of ['ControlLeft','ControlRight','KeyC'])for(const pressAt of [1,45,86]){
-    const {p,events,down,up,step}=keysOnDeck();
+test('W with left Shift or a rebound crouch key slides on the first grounded frame even after a full jump hold',()=>{
+  for(const key of ['ShiftLeft','ControlLeft','ControlRight','KeyC'])for(const pressAt of [1,45,86]){
+    const {p,events,down,up,step}=keysOnDeck(key==='ShiftLeft'?undefined:{...defaultBindings,slide:key});
     down('Space');step();up('Space');
     assert.ok(!p.ground);
     for(let i=1;i<=100&&!p.ground;i++){
@@ -39,15 +40,15 @@ test('W with either Ctrl or C slides on the first grounded frame even after a fu
   }
 });
 
-test('a quick Ctrl tap registers and a second press during cooldown slides without another push',()=>{
+test('a quick left Shift tap registers and a second press during cooldown slides without another push',()=>{
   const {p,events,down,up,step}=keysOnDeck();
-  down('ControlLeft');up('ControlLeft');step();
+  down('ShiftLeft');up('ShiftLeft');step();
   assert.equal(p.action,'slide');
   near(p.speed,tune.ground+tune.slideBoost);
   step();
   assert.ok(!p.slide&&!p.low&&p.cool>0);
   const {speed,cool}=p;
-  down('ControlLeft');step();
+  down('ShiftLeft');step();
   assert.equal(p.action,'slide');
   near(p.speed,speed);
   near(p.cool,cool-DT);

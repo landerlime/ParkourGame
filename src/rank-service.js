@@ -1,4 +1,4 @@
-import {RANK_MAPS,decodeTimes,encodeTimes,mergeTimes,scoreFor} from './rank-score.js';
+import {RANK_MAPS,ENTRY_SCORE,boardFor,decodeTimes,encodeTimes,mergeTimes,scoreFor} from './rank-score.js';
 import {maps} from './maps/catalog.js';
 import {toyRequests} from './toy-requests.js';
 
@@ -42,6 +42,7 @@ export class ToyRanks {
     this.host=host;
     this.requests=requests;
     this.cache=new Map();
+    this.entries=new Map();
     this.confirmed=new Map();
     this.queued=new Map();
     this.nextAction={};
@@ -50,6 +51,7 @@ export class ToyRanks {
   }
   invalidate(){
     this.cache.clear();
+    this.entries.clear();
     this.confirmed.clear();
     this.generation++;
   }
@@ -101,11 +103,14 @@ export class ToyRanks {
     return this.read('me'+board,force,active,async live=>{
       const data=await this.call('getMyRank',query(board),live);
       if(typeof data?.ranked!=='boolean'||data.ranked&&!validRank(data))throw failure('invalid');
-      if(live()&&!data.ranked){
+      const entered=board!==5&&data.ranked&&data.score===ENTRY_SCORE;
+      if(live()&&(!data.ranked||entered)){
         if(board===5)this.confirmed.clear();
         else this.confirmed.delete(board);
       }
-      return data;
+      // Don't let the entry sort order become a personal record, a first
+      // finish or a time imported into the aggregate board.
+      return entered?{ranked:false,entered:true}:data;
     });
   }
   list(board,force=false,active){
@@ -119,19 +124,54 @@ export class ToyRanks {
       }
       if(!Array.isArray(data?.list))throw failure('invalid');
       const total=Number.isSafeInteger(data.total)&&data.total>=0?data.total:null;
-      const list=data.list.filter(row=>validRank(row)&&row.rank<=100)
+      const rows=data.list.filter(row=>validRank(row)&&row.rank<=100)
         .sort((a,b)=>a.rank-b.rank).slice(0,100);
+      if(board===5)return {list:rows,total};
+      const list=rows.filter(row=>row.score!==ENTRY_SCORE);
+      // A contiguous prefix ending at the first entry marker gives the
+      // exact finish count. A full page of finishers alone does not.
+      const complete=rows.length===total||rows.length>list.length;
+      if(complete&&total!==null&&rows.length<=total&&rows.length===data.list.length&&
+          rows.every((row,i)=>row.rank===i+1&&(row.score===ENTRY_SCORE)===(i>=list.length))){
+        return {list,total,finishers:list.length};
+      }
       return {list,total};
     });
   }
-  async post(board,times){
-    const score=scoreFor(board,times);
-    const result=await this.call('submitScore',{board,score,scoreNote:encodeTimes(times)});
+  // Share the write queue with finishes. The game never waits for the
+  // network or the first consent sheet, even on a rapid restart.
+  enter(mapId){
+    const board=boardFor(mapId);
+    if(this.declined||board===5||!publishedMaps.some(map=>map.id===mapId))return Promise.resolve();
+    if(this.entries.has(board))return this.entries.get(board);
+    const generation=this.generation;
+    const task=this.busy.then(async()=>{
+      if(generation!==this.generation)return;
+      // A previous entry may have been declined while this map waited.
+      // Allow a later visit after the player manually enables submissions.
+      if(this.declined){this.entries.delete(board);return}
+      const own=await this.mine(board);
+      if(generation!==this.generation||own.ranked||own.entered)return;
+      await this.write({board,score:ENTRY_SCORE});
+    }).catch(error=>{
+      if(error?.type==='user_denied')this.declined=true;
+      if(generation===this.generation)this.entries.delete(board);
+    });
+    this.entries.set(board,task);
+    this.busy=task;
+    return task;
+  }
+  async write(params){
+    const {board,score}=params;
+    const result=await this.call('submitScore',params);
     this.cache.delete('me'+board);
     this.cache.delete('top'+board);
     if(!Number.isInteger(result?.score)||result.score<score)throw failure('invalid');
     if(board===5&&result.score>score)throw failure('changed');
     return result.score;
+  }
+  post(board,times){
+    return this.write({board,score:scoreFor(board,times),scoreNote:encodeTimes(times)});
   }
   // Serialize runs, including when the player restarts during the first consent
   // prompt. Reading the current account's record prevents dropping other devices'

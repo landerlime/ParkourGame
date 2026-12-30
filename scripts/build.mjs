@@ -21,7 +21,8 @@ async function page(){
   const license='/*! Three.js\n'+three+'\nfflate\n'+fflate+'\n*/\n';
   const style=css.replace('../assets/relay-display.woff2','data:font/woff2;base64,'+digits);
   const {code}=await transform(style,{loader:'css',minifyWhitespace:true,charset:'utf8'});
-  return {html:template.replace('/*STYLE*/',()=>code),license};
+  const html=template.replace(/^[ \t]+(?=<)/gm,'').replace('/*STYLE*/',()=>code);
+  return {html,license};
 }
 
 // Load the SDK in the Toy package's head without blocking the game.
@@ -39,8 +40,8 @@ if(location.protocol==='https:'&&!window.toy){
 }
 </script>`;
 
-function withEntry(html,script,license=''){
-  const fallback=`<script>${license}document.getElementById('game').addEventListener('error',()=>{
+function withEntry(html,script){
+  const fallback=`<script>document.getElementById('game').addEventListener('error',()=>{
     document.getElementById('boot').classList.add('failed');
     document.getElementById('loadStage').textContent='游戏载入失败，请检查网络连接';
     document.getElementById('loadError').hidden=false;
@@ -86,7 +87,9 @@ export async function webBundle(dev=false){
   for(const output of compiled.outputFiles)files[path.relative(outdir,output.path)]=output.contents;
   const entry=name=>Object.keys(files).find(k=>k.startsWith(name+'-')&&k.endsWith('.js'));
   const script='<script id="game" type="module" src="./'+entry('game')+'" data-worker="./'+entry('baker')+'"></script>';
-  files['index.html']=withEntry(html,script,license);
+  // Keep the web entry small while shipping both library notices alongside it.
+  files['LICENSE.txt']=strToU8(license);
+  files['index.html']=withEntry(html.replace('</head>','<link rel="license" href="./LICENSE.txt"></head>'),script);
   return files;
 }
 export function pack(files){

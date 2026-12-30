@@ -4,13 +4,19 @@ import {viewport} from './viewport.js';
 const names={stick:'摇杆',jump:'跳跃',slide:'滑铲',leftJump:'左手跳'};
 const key='touch-layout';
 const valid=(value,initial,min,max)=>Number.isFinite(value)?clamp(value,min,max):initial;
+// One hit region keeps the same pointer as the thumb crosses the gaps.
+const directionKeys=`<span class="directions" aria-hidden="true">${[
+  ['ul',-45],['u',0],['ur',45],
+  ['l',-90],['center',0],['r',90],
+  ['dl',-135],['d',180],['dr',135]
+].map(([dir,angle])=>`<i class="${dir}" style="--angle:${angle}deg"></i>`).join('')}</span>`;
 
 // Keep the centres inside the usable area, clear of the editor and pause row.
 // Both modes use the same geometry, including in a rotated Toy container.
-export function placePads(w,h,saved,leftJump){
+export function placePads(w,h,saved,leftJump,dpad=false){
   const base=Math.min(w,h),stack=w<500;
   const sizes={
-    stick:clamp(base*.23,92,155),jump:clamp(base*.207,94,150),
+    stick:dpad?clamp(base*.35,132,195):clamp(base*.23,92,155),jump:clamp(base*.207,94,150),
     slide:clamp(base*.154,72,116),leftJump:clamp(base*.17,68,110)
   };
   const top=w<540?112:88,placed={};
@@ -30,7 +36,15 @@ export function placePads(w,h,saved,leftJump){
     const cx=valid(spec?.x,x/w,0,1)*w,cy=valid(spec?.y,y/h,0,1)*h;
     const limitX=x=>clamp(x,edge,w-edge),limitY=y=>clamp(y,Math.min(top+r,h-edge),h-edge);
     const others=Object.values(placed);
-    const free=(x,y)=>others.every(p=>Math.hypot(p.x-x,p.y-y)>=r+p.size/2+6);
+    const free=(x,y)=>others.every(p=>{
+      if(dpad&&p===placed.stick){
+        // Reserve the corners even when their diagonal keys are hidden.
+        const dx=Math.max(0,Math.abs(p.x-x)-p.size/2);
+        const dy=Math.max(0,Math.abs(p.y-y)-p.size/2);
+        return Math.hypot(dx,dy)>=r+6;
+      }
+      return Math.hypot(p.x-x,p.y-y)>=r+p.size/2+6;
+    });
     let px=limitX(cx),py=limitY(cy);
     // Reflow crowded layouts on smaller devices or after a change of size.
     if(!free(px,py)){
@@ -74,6 +88,16 @@ export class TouchLayout {
     this.area=area;
     this.drag=null;
     if(!area)return;
+    this.dpad=this.settings.touchMoveMode==='dpad';
+    const stick=area.querySelector('[data-pad=stick]');
+    stick.classList.toggle('dpad',this.dpad);
+    if(this.dpad&&!stick.querySelector('.directions')){
+      if(area.id==='layoutArea'){
+        stick.textContent='';
+        stick.setAttribute('aria-label','四向键');
+      }
+      stick.insertAdjacentHTML('beforeend',directionKeys);
+    }
     if(area.id==='layoutArea')this.edit(area);
     this.observer?.observe(area);
     this.draw();
@@ -90,7 +114,7 @@ export class TouchLayout {
     const orientation=viewport.width>viewport.height?'landscape':'portrait';
     if(orientation!==this.orientation)this.drag=null;
     this.orientation=orientation;
-    this.pads=placePads(area.clientWidth,area.clientHeight,this.saved[orientation],this.settings.leftJump);
+    this.pads=placePads(area.clientWidth,area.clientHeight,this.saved[orientation],this.settings.leftJump,this.dpad);
     if(!this.pads[this.selected])this.selected='jump';
     const editing=area.id==='layoutArea';
     for(const el of area.querySelectorAll('[data-pad]')){
@@ -104,7 +128,7 @@ export class TouchLayout {
       if(editing)el.setAttribute('aria-pressed',id===this.selected);
     }
     if(!editing)return;
-    area.querySelector('#selectedPad').textContent=names[this.selected];
+    area.querySelector('#selectedPad').textContent=this.dpad&&this.selected==='stick'?'四向键':names[this.selected];
     const pad=this.pads[this.selected];
     for(const [id,value] of [['padSize',pad.scale],['padOpacity',pad.opacity]]){
       const input=area.querySelector('#'+id);

@@ -8,19 +8,14 @@ import {scenery} from '../src/maps/scenery.js';
 selectLevel('nap');
 const forward={forward:1};
 
-test('蹬墙、红弯道、日历课桌和放学门始终可见可碰，铃声仅打开教室出口',()=>{
-  const bell=chapter.bellAt;
-  for(const body of solids){
-    const {x,z}=body;
-    for(const cp of [0,3,bell-1,bell,bell+1]){
-      const present=nearby(x,z,cp).includes(body);
-      assert.equal(present,cp<bell||!body.beforeBell,body.id);
-    }
-    if(body.beforeBell)assert.ok(body.x0>=135&&body.x1<=136&&body.z0>=54.5&&body.z1<=64.6);
-  }
-  // Inspect actual meshes too. The gate is the only removable batch.
+test('露天教室高窗没有铁栅栏或隐形挡墙，跑道和放学门从开局就可见',()=>{
+  const opening=solids.filter(b=>b.x1>135&&b.x0<136&&b.z1>54.5&&b.z0<64.6&&
+    b.top>sillHeight&&b.base<sillHeight+13);
+  // The first wall-run surface continues through the side of the window.
+  assert.deepEqual(opening.map(b=>[b.id,b.z0,b.top]),[['board-bank',63.6,sillHeight+7]]);
   const visible=new Set();
-  const {atlas,barrier}=scenery(({p},name,late)=>{
+  const {atlas}=scenery(({p},name,late)=>{
+    assert.notEqual(name,'Before bell');
     assert.ok(!late,'仍有延迟显示的物件 '+name);
     for(let i=0;i<p.length;i+=3){
       if(p[i]<75||p[i]>174||p[i+1]<7||p[i+2]>-35||p[i+2]<-45)continue;
@@ -30,9 +25,21 @@ test('蹬墙、红弯道、日历课桌和放学门始终可见可碰，铃声�
     return {name,p};
   },()=>{});
   atlas.dispose();
-  assert.equal(barrier.name,'Before bell');
-  assert.ok(barrier.p.length>0);
   assert.deepEqual(visible,new Set(['Architecture','Fixtures','Signage']));
+});
+
+test('未存档、铃响前后和通过裁判席后都能穿过高窗，穿窗不会提前存档',()=>{
+  const yaw=Math.PI/2;
+  for(const cp of [0,chapter.bellAt-1,chapter.bellAt,chapter.bellAt+1]){
+    for(const [z,above] of [[55.2,.6],[61,.6],[61,4.5],[63.2,1],[64.1,8]]){
+      const p=Object.assign(new Runner(),{cp,x:134,y:sillHeight+above,z,yaw,lastYaw:yaw,
+        vx:12,ground:false,support:null});
+      for(let i=0;i<28;i++)p.tick(forward);
+      assert.ok(p.x>136+tune.radius,'高窗受阻 cp='+cp+' z='+z+' y='+p.y);
+      assert.equal(p.cp,cp);
+      assert.equal(p.falls,0);
+    }
+  }
 });
 
 test('铃响前从球场起跳攀墙，无法从教室入口、日历回程或两端绕入',()=>{
@@ -73,7 +80,7 @@ test('露天教室之前走过足球场，原白坡和红坡位置仍是可跑�
   assert.equal(p.cp,7);
 });
 
-test('铁门打开后，球场上没有接地支柱或斜坡，跳起攀墙也够不到教室高窗',()=>{
+test('球场上没有接地支柱或斜坡，跳起攀墙也够不到教室高窗',()=>{
   const field=floorAt(150,4,56.5);
   for(const b of solids){
     if(b.top>field.top&&b.id!=='goal-bar'&&b.id!=='goalpost'&&
@@ -104,18 +111,18 @@ test('铁门打开后，球场上没有接地支柱或斜坡，跳起攀墙也�
   }
 });
 
-test('跳段不打开铁门，重试保留开门状态，重新开始只关门不收回跑道',()=>{
-  function checkGate(p,closed){
-    assert.equal(nearby(135.5,61,p.cp).some(b=>b.id==='bell-gate'),closed);
-    assert.equal(floorAt(168,9+sillHeight,61,0,p.cp).id,'referee');
-    assert.equal(floorAt(135.5,13+sillHeight,40,0,p.cp).id,'bench');
-    assert.equal(floorAt(79,14+sillHeight,40,0,p.cp).id,'home-door');
+test('跳段不存档，重试保留进度，重新开始后高窗仍然畅通',()=>{
+  function checkRoute(){
+    assert.equal(nearby(135.5,61).some(b=>b.id==='bell-gate'),false);
+    assert.equal(floorAt(168,9+sillHeight,61).id,'referee');
+    assert.equal(floorAt(135.5,13+sillHeight,40).id,'bench');
+    assert.equal(floorAt(79,14+sillHeight,40).id,'home-door');
   }
   for(const cp of [6,7]){
     const p=Object.assign(new Runner(),{cp,x:104,y:11,z:61,ground:false,support:null});
     for(let i=0;i<1/DT&&!p.ground;i++)p.tick({});
     assert.equal(p.support?.id,'classroom');
-    checkGate(p,cp===6);
+    checkRoute();
     if(cp===6){
       assert.equal(p.cp,6);
       assert.deepEqual(crossPitch(p),['football-field']);
@@ -125,12 +132,12 @@ test('跳段不打开铁门，重试保留开门状态，重新开始只关门�
     p.recover();
     for(let i=0;i<.5/DT&&p.respawning;i++)p.tick({});
     assert.equal(p.support.id,'classroom');
-    checkGate(p,false);
+    checkRoute();
     assert.equal(p.cp,8);
     assert.deepEqual(crossPitch(p),['football-field']);
     assert.equal(p.cp,8);
     p.newRun();
-    checkGate(p,true);
+    checkRoute();
     assert.deepEqual(crossPitch(p),['football-field']);
     assert.equal(p.cp,0);
   }

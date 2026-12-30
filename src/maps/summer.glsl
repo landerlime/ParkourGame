@@ -82,7 +82,7 @@
     if(k==77)c*=.87+.13*smoothstep(.2,.61,texture2D(grain,uv*.29).g);
   }
 
-  float lit=sunTest(P,n);
+  float lit=sunTest(P,n,sky);
   float sunSide=max(0.,dot(n,sun));
   vec3 bounce=mix(vec3(.236,.298,.298),vec3(.564,.641,.667),sky)*(.91+.092*n.y);
   vec3 direct=vec3(.817,.695,.479)*sunSide;

@@ -191,6 +191,7 @@ test('scenery stretches from 1800 cm/s within the outer 13% of the short side an
   assert.equal(inset.value.y*800,117);
   lens.draw(renderer,null,p,1/120,true);
   assert.equal(lens.amount,0);
+  assert.equal(lens.uniforms.frame.value,null);
   assert.equal(frames.length,3);
   p.speed=17.99;
   draw();

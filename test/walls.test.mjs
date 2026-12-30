@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runner,DT,kickAngleFloor,tune as T} from '../src/physics.js';
 import {wallCrest} from '../src/motion.js';
-import {floorAt} from '../src/level.js';
+import {floorAt,selectLevel} from '../src/level.js';
 
 const forward={forward:1};
 const jump={forward:1,jump:true};
@@ -55,6 +55,67 @@ test('long wall run coasts through base speed and two flush joints without anoth
   assert.ok(p.z>=112&&elapsed>2);
   assert.ok(p.y<25&&p.vy<0);
   assert.deepEqual(contacts,['bell']);
+});
+
+test('holding forward across a gap plants on the next same-side wall at first contact',()=>{
+  selectLevel('nap');
+  try{
+    // The 1.4 m gap is short enough to reach the next wall during kick grace.
+    for(const x of [2.99,4.73])for(const vz of [19,34]){
+      const {p,contacts}=runner({x,y:4,z:26,vz,ground:false,coyote:0});
+      p.tick(forward);
+      assert.equal(p.wall?.body.id,'screen-lane-1');
+      const side=p.wall.side;
+      for(let i=0;i<30&&p.wall;i++)p.tick(forward);
+      assert.equal(p.action,'air');
+      assert.equal(p.wallLock,0);
+      for(let i=0;i<20&&p.z<29.2;i++){
+        p.tick(forward);
+        assert.equal(p.action,'air');
+      }
+      assert.ok(p.wallGrace>0);
+      p.tick(forward);
+      assert.equal(p.wall?.side,side);
+      assert.deepEqual(contacts,['screen-lane-1','screen-lane-2']);
+      assert.equal(p.wallGrace,0);
+      near(p.speed,vz+2*T.wallBoost);
+      p.tick(jump);
+      assert.equal(p.lostWall?.body.id,'screen-lane-2');
+      assert.ok(p.lostWall.kicked);
+    }
+  }finally{selectLevel('city')}
+});
+
+test('a late wall jump matches an on-wall kick for 120 ms and expires on the next tick',()=>{
+  assert.equal(T.wallJumpGrace,.12);
+  const lastTick=Math.floor(.12/DT);
+  for(const side of [-1,1])for(const yaw of [Math.PI,0]){
+    const start={z:77,yaw:Math.PI,vz:-19};
+    const {p:normal}=besideBell(side,start);
+    normal.tick(forward);
+    normal.yaw=yaw;
+    normal.tick(jump);
+    assert.ok(normal.lostWall.kicked);
+    for(const ticks of [1,6,12,lastTick,lastTick+1]){
+      const {p,contacts}=besideBell(side,start);
+      p.tick(forward);
+      for(let i=0;i<15&&p.wall;i++)p.tick(forward);
+      assert.equal(p.action,'air');
+      advance(p,(ticks-1)*DT);
+      p.yaw=yaw;
+      p.tick(jump);
+      assert.deepEqual(contacts,['bell']);
+      if(ticks>lastTick){
+        assert.ok(!p.lostWall.kicked&&p.jumpAge>0);
+        continue;
+      }
+      assert.ok(p.lostWall.kicked);
+      near(p.vx,normal.vx);near(p.vy,normal.vy);near(p.vz,normal.vz);
+      near(p.kick,normal.kick);
+      p.tick(jump);
+      assert.ok(p.jumpAge>0);
+    }
+  }
 });
 
 test('direct wall runs hold the full reward for 350 ms, then decay at the original rate',()=>{
@@ -188,7 +249,7 @@ function crossGap(side,wide,launch,look=launch,input=forward){
 
 test('oblique wall kicks cross 9.3 m and 13.55 m without a climb or a speed loss',()=>{
   for(const side of [-1,1])for(const wide of [false,true]){
-    for(const angle of [45,50,55,60,65,70,75]){
+    for(const angle of [45,50,55,60,65,67,68]){
       const {p,contacts,target,speed,falling}=crossGap(side,wide,angle);
       assert.equal(p.wall?.body.id,target,`${side} wide=${wide} angle=${angle} action=${p.action}`);
       assert.equal(p.wall.side,side);
@@ -197,6 +258,21 @@ test('oblique wall kicks cross 9.3 m and 13.55 m without a climb or a speed loss
       advance(p,.22);
       assert.equal(p.wall?.body.id,target);
       assert.equal(contacts.length,2);
+    }
+  }
+});
+
+test('wall transfers climb up to 21.7 degrees either side of the receiving normal',()=>{
+  for(const side of [-1,1])for(const sign of [-1,1]){
+    for(const offset of [15,21.69,21.7,21.71,25]){
+      const {p,target}=crossGap(side,true,90,90+sign*offset);
+      if(offset<=21.7){
+        assert.equal(p.scramble?.o.id,target,`expected climb at ${sign*offset}°`);
+        assert.ok(p.vy>0&&!p.wall);
+      }else{
+        assert.equal(p.wall?.body.id,target,`expected wall run at ${sign*offset}°`);
+        assert.equal(Math.sign(p.vz),-sign);
+      }
     }
   }
 });
@@ -261,7 +337,7 @@ test('the 11 m cross-street transfer also works on Z faces in both directions',(
 
 test('a steep transfer remains a run even when the camera turns straight into the wall',()=>{
   for(const side of [-1,1]){
-    const {p,target}=crossGap(side,true,75);
+    const {p,target}=crossGap(side,true,68);
     for(let i=0;i<46;i++)p.tick({forward:1,align:false});
     assert.equal(p.wall?.body.id,target);
     p.yaw=0;p.tick(forward);
@@ -276,6 +352,9 @@ test('straight transfers climb, deep oblique transfers side run and opt-outs sti
   for(const side of [-1,1]){
     const {p,target}=crossGap(side,true,90);
     assert.equal(p.scramble?.o.id,target);
+    // Declining a side run must not restore the wider ordinary climb angle.
+    const {p:away}=crossGap(side,true,90,65,{forward:1,strafe:-side});
+    assert.ok(!away.wall&&!away.scramble);
     for(const input of [{},{forward:1,crouch:true},{forward:1,focus:true},{forward:1,strafe:-side}]){
       const {p}=crossGap(side,true,45,0,input);
       assert.ok(!p.wall&&!p.scramble);
@@ -749,7 +828,7 @@ test('opting out mid-correction keeps the exact heading and a new opt-in uses th
 
 test('a steep wall transfer settles without an initial snap and never turns into an unintended climb',()=>{
   for(const side of [-1,1]){
-    const {p,target}=crossGap(side,true,75);
+    const {p,target}=crossGap(side,true,68);
     const initial=p.yaw;
     for(let i=0;i<65;i++){
       const yaw=p.yaw;

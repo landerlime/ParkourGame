@@ -42,8 +42,9 @@ void main(){
   float stripe=abs(P.y-1.04);
   float etched=(1.-smoothstep(.014,.019,abs(stripe-.046)))+.29*(1.-smoothstep(.0,.024,stripe));
   vec3 c=mix(vec3(.27,.36,.45),vec3(.87,.774,.58),.65*smoothstep(-.3,.63,r.y)+.035*dirt);
+  float fade=quality<-.5?1.-smoothstep(nearFog.x,nearFog.y,length(P-cameraPosition)):1.;
   gl_FragColor=vec4(mix(c,vec3(1.,.97,.85),glow),
-                    .067+.205*edge+.044*dirt+.29*glow+.21*etched);
+                    fade*(.067+.205*edge+.044*dirt+.29*glow+.21*etched));
 }
 #else
 // Recessed illuminated windows. Neighbouring desks share lighting circuits,
@@ -163,6 +164,6 @@ void main(){
   }
   if(outside)c=mix(c,haze,1.-exp(-max(0.,dist-12.)*.0039));
   else c=mix(c,vec3(.52,.49,.395),1.-exp(-max(.0,dist-4.)*.0071));
-  gl_FragColor=vec4(c+.014*(hash21(gl_FragCoord.xy)-.5),1.);
+  gl_FragColor=vec4(nearFade(c,ray,dist)+.014*(hash21(gl_FragCoord.xy)-.5),1.);
 }
 #endif

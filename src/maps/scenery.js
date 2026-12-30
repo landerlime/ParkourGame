@@ -40,7 +40,7 @@ const finish={
   earth:[0x696649,12],stucco:[0xe5ddc6,13],roof:[0xaf4835,14],wood:[0x67503c,15],
   carmine:[0xc13528,16],bridge:[0xdad0af,17],fence:[0xf4e4c5,18],light:[0xfff7dc,19],school:[0xeaddbc,29]
 };
-function walls(main,light,early,glass){
+function walls(b,light,glass){
   const theme=chapter.style||chapter.id;
   const defaultSkin={pool:'tile',backrooms:'paper',dream:'stucco',loop:'panels',nap:'school',mall:'arcade'}[theme];
   for(const o of solids){
@@ -53,7 +53,6 @@ function walls(main,light,early,glass){
       continue;
     }
     if(theme==='mall'&&o.slope&&o.skin==='metal')continue; // stepped casing in surroundings
-    const b=o.beforeBell?early:main;
     // The showcase lining stops at the soffit. Leave its supporting
     // frame open below the first jumps so the player can see the well.
     const bottom=theme==='mall'&&o.id==='entrance'?-1.12:Math.max(base,chapter.stages?-32:theme==='dream'?-26:-14);
@@ -279,9 +278,8 @@ export function furnish(b,water,atlas,glare,add,items=decor){
 export function scenery(add,glare){
   const b=new Batch(),props=new Batch(),water=new Batch();
   const light=new LightAtlas();
-  const early=chapter.bellAt==null?null:new Batch();
   const glass=new Batch();
-  walls(b,light,early,glass);
+  walls(b,light,glass);
   if(glass.p.length)add(glass,'Office glazing');
   furnish(props,water,light,glare,add);
   if(chapter.stages||chapter.pinwheels){
@@ -290,8 +288,7 @@ export function scenery(add,glare){
   }
   const atlas=light.bake();
   add(b,'Architecture');
-  const barrier=early?.p.length?add(early,'Before bell'):null;
   if(chapter.id==='dream')meadow(props,add);
   if(props.p.length)add(props,'Fixtures');
-  return {atlas,water:water.p.length?water:null,fixtures:light.lights,barrier,glyphs:chapter.stages||chapter.pinwheels?glyphs:null};
+  return {atlas,water:water.p.length?water:null,fixtures:light.lights,glyphs:chapter.stages||chapter.pinwheels?glyphs:null};
 }

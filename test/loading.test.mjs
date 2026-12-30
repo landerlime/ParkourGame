@@ -58,6 +58,8 @@ test('web package opens on the menu with lazy course scripts and independently c
   assert.match(html,/<div id="loadStage" role="status">正在加载<\/div>/);
   assert.ok(html.includes('prefers-reduced-motion')&&html.includes('id="returnMenu"'));
   assert.ok(files['index.html'].length<64000);
+  assert.match(html,/rel="license" href="\.\/LICENSE\.txt"/);
+  assert.match(strFromU8(files['LICENSE.txt']),/Three\.js[\s\S]*Permission is hereby granted[\s\S]*fflate[\s\S]*Permission is hereby granted/);
   const names=Object.keys(files);
   const initial=new Set();
   function visit(name){

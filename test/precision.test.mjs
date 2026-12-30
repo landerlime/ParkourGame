@@ -10,13 +10,14 @@ import {afterSections,afterFast,afterCut,aroundBell} from './nap-after.mjs';
 import {MallPilot} from './mall-line.mjs';
 import {sightline} from './sightline.mjs';
 
-test('游玩和暂停时忽略 F，R 仍可重新开始',()=>{
+test('游玩和暂停时忽略 F，R 回检查点，G 重新开始',()=>{
   for(const id of ['nap','mall','summer','strand','pool']){
     selectLevel(id);
     const player=new Runner();
     for(const modal of [null,'pause']){
-      let starts=0;
+      let starts=0,returns=0;
       const page={player,modal,playable:()=>!modal,inMenu:()=>false,
+        returnToCheckpoint:()=>returns++,
         resume:()=>assert.fail('F 不应解除暂停'),start:()=>starts++};
       const input=Object.assign(Object.create(Controls.prototype),{keys:new Set(),page});
       for(const repeat of [false,true]){
@@ -25,6 +26,10 @@ test('游玩和暂停时忽略 F，R 仍可重新开始',()=>{
       assert.equal(player.falls,0);
       assert.equal(starts,0);
       input.down({code:'KeyR',repeat:false,preventDefault(){}});
+      input.down({code:'KeyR',repeat:true,preventDefault(){}});
+      assert.equal(returns,1);
+      assert.equal(starts,0);
+      input.down({code:'KeyG',repeat:false,preventDefault(){}});
       assert.equal(starts,1);
     }
   }

@@ -4,7 +4,7 @@
   float fre=pow(1.-sat(-dot(ray,n)),4.);
   float shine=pow(sat(dot(sun,r)),62.);
   float sky=irradianceAt(P+n*.92).x;
-  float sunLit=max(0.,dot(sun,n))*sunTest(P,n);
+  float sunLit=max(0.,dot(sun,n))*sunTest(P,n,sky);
   float dirt=flecks(uv);
   float macro=texture2D(grain,uv*.029).r;
   #ifdef POOL
@@ -75,7 +75,7 @@
       c+=vec3(.026,.094,.094)*(.44+.56*caustic)*(1.-smoothstep(.3,8.,P.y))*(1.-sunLit);
     #endif
     if(below>0.)c=mix(c,c*vec3(.4,1.03,1.08)+vec3(.052,.178,.157),smoothstep(.01,.48,below));
-    if(k<32&&n.y>.8&&mirrorClip< -100.&&below<-.01&&dist<65.){
+    if(quality>-.5&&k<32&&n.y>.8&&mirrorClip< -100.&&below<-.01&&dist<65.){
       vec4 projected=mirrorVP*vec4(P,1.);
       vec2 m=.5+.5*projected.xy/projected.w+.017*(shift-.5);
       float fade=smoothstep(.0,.12,min(min(m.x,m.y),min(1.-m.x,1.-m.y)));

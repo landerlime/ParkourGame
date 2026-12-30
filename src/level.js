@@ -57,19 +57,17 @@ function block(id,x0,x1,z0,z1,base,top,type='stone',slope=null){
   return o;
 }
 const none=[];
-// Unqualified map queries see the open classroom gate.
-export function nearby(x,z,cp){
-  const cell=wide.get(hash(x,z))||none;
-  return cell.beforeBell&&cp<chapter.bellAt?cell.beforeBell:cell;
+export function nearby(x,z){
+  return wide.get(hash(x,z))||none;
 }
 export function heightAt(o,x,z){
   const s=o.slope;
   if(!s)return o.top;
   return s.y0+(s.y1-s.y0)*clamp(s.side?(x-o.x0)/o.width:(z-o.z0)/o.depth);
 }
-export function floorAt(x,y,z,ext=0,cp){
+export function floorAt(x,y,z,ext=0){
   let floor=null,level=-Infinity;
-  for(const b of nearby(x,z,cp))if(x>=b.x0-ext&&x<=b.x1+ext&&z>=b.z0-ext&&z<=b.z1+ext){
+  for(const b of nearby(x,z))if(x>=b.x0-ext&&x<=b.x1+ext&&z>=b.z0-ext&&z<=b.z1+ext){
     if(b.cut&&faceGap(b.cut,x,z)>ext)continue;
     const h=heightAt(b,x,z);
     if(h<=y+.08&&h>level){floor=b;level=h}
@@ -104,12 +102,6 @@ export function selectLevel(id,phase=0){
   }
   stations=chapter.marks.map(([z,name])=>({z,name}));
   chapter.build(gallery(block,decor),phase);
-  if(chapter.bellAt!=null)for(const [key,cell] of wide){
-    if(!cell.some(b=>b.beforeBell))continue;
-    const open=cell.filter(b=>!b.beforeBell);
-    open.beforeBell=cell;
-    wide.set(key,open);
-  }
   spawnFloor=floorAt(0,0,0);
   if(!spawnFloor||heightAt(spawnFloor,0,0)!==0)throw Error('Missing starting floor '+key);
   worlds.set(key,snapshot());
@@ -127,8 +119,8 @@ export function sceneInput(id){
     layouts.push(snapshot());
   }
   selectLevel(id);
-  const {style,gate,stages,bellAt,pinwheels}=chapter;
-  return {map:{id,style,gate,stages,bellAt,pinwheels},layouts};
+  const {style,gate,stages,pinwheels}=chapter;
+  return {map:{id,style,gate,stages,pinwheels},layouts};
 }
 
 // Only the worker changes its own copy of the active collision world.

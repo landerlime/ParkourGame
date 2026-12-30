@@ -2,6 +2,7 @@ uniform sampler2D grain;
 uniform float time;
 uniform float rain;
 uniform float quality;
+uniform vec2 nearFog;
 uniform vec3 directLight;
 
 #ifdef STRAND
@@ -58,6 +59,33 @@ vec3 openSea(vec3 ray){
   return deep+.088*(n.x+n.y-1.)+.148*pow(n.y,6.);
 }
 #endif
+
+// The same horizon behind and in front of the draw limit avoids a hard
+// edge when a tile enters the scene. Preserve each chapter's time of day.
+vec3 nearSky(vec3 ray){
+  #ifdef STRAND
+    if(ray.y<0.)return openSea(ray);
+    vec3 haze=vec3(.77,.81,.81),high=vec3(.11,.39,.62);
+  #elif defined(MALL)
+    vec3 haze=vec3(.095,.14,.155),high=vec3(.83,.94,.95);
+  #elif defined(SHIFT)
+    vec3 haze=vec3(.25,.30,.41),high=vec3(.042,.072,.17);
+  #elif defined(NAP)
+    vec3 haze=vec3(.73,.82,.85),high=vec3(.54,.65,.72);
+  #elif defined(MONUMENT)
+    vec3 haze=vec3(.68,.73,.74),high=vec3(.46,.52,.56);
+  #elif defined(DUSK)
+    vec3 haze=vec3(.96,.72,.49),high=vec3(.30,.46,.64);
+  #else
+    vec3 haze=vec3(.96,.91,.76),high=vec3(.27,.62,.84);
+  #endif
+  return mix(haze,high,smoothstep(.0,.57,ray.y));
+}
+
+vec3 nearFade(vec3 color,vec3 ray,float dist){
+  if(quality>=-.5||dist<=nearFog.x)return color;
+  return mix(color,nearSky(ray),smoothstep(nearFog.x,nearFog.y,dist));
+}
 
 const vec3 sunDir = vec3(.232,.164,-.9588);
 float sat(float x){return clamp(x,0.,1.);}

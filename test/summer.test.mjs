@@ -155,6 +155,22 @@ test('车库和球室处于天光采样范围内，同一位置楼板下比露�
   volume.dispose();
 });
 
+test('回到检查点保留已安装和手持的风车',()=>{
+  selectLevel('summer');
+  const p=new Runner();
+  p.tick({forward:1});
+  reach(p,chapter.pinwheels[2]);
+  reach(p,{...chapter.poles[1],y:0});
+  reach(p,chapter.pinwheels[0]);
+  const splits=p.splits.slice();
+  p.returnToCheckpoint();
+  for(let i=0;i<60&&p.respawning;i++)p.tick({});
+  assert.deepEqual([p.x,p.y,p.z,p.cp,p.falls],[0,0,0,1,0]);
+  assert.deepEqual(p.installed,[2,-1,-1,-1]);
+  assert.deepEqual(p.held,[0]);
+  assert.deepEqual(p.splits,splits);
+});
+
 test('可以任意顺序取回和分批安装，样杆及已装好的杆不会重复消耗，重开清零',()=>{
   selectLevel('summer');
   const events=[];

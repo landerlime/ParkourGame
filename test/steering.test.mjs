@@ -84,7 +84,7 @@ test('chapter arrows move focus with selection and Enter starts the chosen map',
   assert.deepEqual(actions,[1,'focus','start']);
 });
 
-test('R restarts once during a run, pause or result and ignores settings and repeated keydown',()=>{
+test('G restarts once during a run, pause or result. R ignores results and settings',()=>{
   const c=keyboard(),p=new Runner();
   let starts=0;
   c.page={inMenu:()=>false,playable:()=>!c.page.modal,start(){starts++;p.newRun()}};
@@ -93,16 +93,18 @@ test('R restarts once during a run, pause or result and ignores settings and rep
     hold(p,60,forward);
     assert.ok(p.time>0&&p.z>0);
     c.page.modal=modal;
-    key('KeyR');
+    if(modal==='result')key('KeyR');
+    key('KeyG');
     assert.equal(p.time,0);
     assert.equal(p.z,0);
     assert.equal(p.started,false);
-    key('KeyR',true);
+    key('KeyG',true);
   }
   c.page.modal='options';
   key('KeyR');
+  key('KeyG');
   c.page.modal='';
-  for(const code of ['KeyT','KeyG','KeyH'])key(code);
+  for(const code of ['KeyT','KeyH'])key(code);
   assert.equal(starts,3);
   assert.equal(c.keys.size,0);
 });

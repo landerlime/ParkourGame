@@ -12,7 +12,7 @@ const lane=[
 ];
 const gallery=[
   [-3.2,55.9],[-3.2,57.75,'j'],[-3.2,64.55,'k'],[3.2,72.4],[3.2,82.5,'k'],
-  [-3.2,91.2],[-3.2,100.6,'k'],[.5,109],[5,113],[18.55,113,'j']
+  [-3.2,91.2],[-3.2,97,'k'],[.5,109],[5,113],[18.55,113,'j']
 ];
 const music=[
   [36,10],[36,15],[38,21.45],[39.67,23.22,'j'],[47.15,30.8,'k'],
@@ -24,7 +24,7 @@ export const airSections=[lane,gallery,gardenLine.slice(0,9),gateLine,sillLine,s
 // the jamb. At the last turn the high entry skips the third angled wall.
 export const campusAir=[
   ...lane,...gallery,[35.5,115],...gardenLine.slice(0,-2),[138.1,121.77,'k'],
-  [153.8,115.6],[153,109.2,'j'],...sillLine.slice(1),...standLine,...flightLine,
+  [153.6,114.9],[153,109.2,'j'],...sillLine.slice(1),...standLine,...flightLine,
   ...music.slice(0,5),[48.4,38.7,'k'],...music.slice(7)
 ];
 export const campusMixes=[

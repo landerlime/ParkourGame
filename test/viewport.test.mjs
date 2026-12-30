@@ -59,7 +59,7 @@ test('rotated movement and camera gestures match native landscape, including aim
     const player={yaw:0,pitch:0};
     const controls=Object.assign(Object.create(Controls.prototype),{
       stick:new TouchMovement(),touchLook:new TouchLook(),
-      page:{playable:()=>true,player,settings:{sens:1}},
+      page:{playable:()=>true,player,settings:{sens:1,touchMoveMode:'floating'}},
       canvas:{setPointerCapture(){},focus(){}},touch:true,moveId:null,aimId:null
     });
     const finger=(pointerId,x,y)=>({pointerId,pointerType:'touch',preventDefault(){},

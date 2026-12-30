@@ -4,11 +4,11 @@ import {checkWallLook} from './motion.js';
 import {viewport} from './viewport.js';
 import {TouchMovement} from './touch-movement.js';
 import {TouchLook} from './touch-look.js';
+import {GyroLook} from './gyro-look.js';
+import {defaultBindings} from './key-bindings.js';
 const $=id=>document.getElementById(id);
 const coarse=()=>matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches;
-const crouchKeys=['KeyC','ControlLeft','ControlRight'];
 const pads=['jump','slide','leftJump'];
-const bindings=['KeyW','KeyA','KeyS','KeyD',...crouchKeys,'Space','KeyP','KeyM','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ'];
 export class Controls {
   constructor(page){
     this.page=page;
@@ -17,6 +17,8 @@ export class Controls {
     this.pointers={jump:new Set(),slide:new Set(),leftJump:new Set()};
     this.stick=new TouchMovement();
     this.touchLook=new TouchLook();
+    this.gyro=new GyroLook(window,status=>page.gyroChanged(status),
+      (yaw,pitch)=>this.gyroTurn(yaw,pitch),page.settings.gyro);
     this.touch=coarse();
     this.clear();
     document.addEventListener('keydown',e=>this.down(e));
@@ -47,7 +49,10 @@ export class Controls {
   }
   pressPad(id,e){
     const action=id==='leftJump'?'jump':id;
-    if(!this.pressed(action))this[action]=true;
+    if(!this.pressed(action)){
+      this[action]=true;
+      if(action==='jump')this.touchJump=true;
+    }
     this.pointers[id].add(e.pointerId);
     $(id).classList.add('down');
     if(e.pointerType!=='touch'||id==='leftJump')return;
@@ -90,10 +95,11 @@ export class Controls {
     if(Math.hypot(x,y)>10)this.swipe=null;
     return false;
   }
-  // Keyboard aliases and fingers share one press edge until the last release.
+  get bindings(){return this.page.bindings??defaultBindings}
+  // Keyboard and fingers share one press edge until the last release.
   pressed(id){
     if(this.pointers[id].size||id==='jump'&&this.pointers.leftJump?.size)return true;
-    return id==='jump'?this.keys.has('Space'):crouchKeys.some(k=>this.keys.has(k));
+    return this.keys.has(this.bindings[id]);
   }
   sleep(){
     this.clear();
@@ -129,23 +135,32 @@ export class Controls {
       if(!e.repeat)this.page.start();
       return;
     }
-    if(k==='KeyR'&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result')){
+    const b=this.bindings;
+    if(k===b.checkpoint&&(this.page.playable()||this.page.modal==='pause')){
+      e.preventDefault();
+      if(!e.repeat)this.page.returnToCheckpoint();
+      return;
+    }
+    if(k===b.restart&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result')){
       e.preventDefault();
       if(!e.repeat)this.page.start();
       return;
     }
     if(this.page.modal){
-      if(this.page.modal==='pause'&&k==='KeyP'&&!e.repeat)this.page.resume();
+      if(this.page.modal==='pause'&&k===b.pause){
+        e.preventDefault();
+        if(!e.repeat)this.page.resume();
+      }
       return;
     }
     if(!this.page.playable())return;
-    if(!bindings.includes(k))return;
+    if(!Object.values(b).includes(k))return;
     e.preventDefault();
     if(e.repeat)return;
-    if(k==='KeyP'){this.page.pause();return}
-    if(k==='KeyM'){this.page.mute();return}
-    if(k==='Space'&&!this.pressed('jump'))this.jump=true;
-    if(crouchKeys.includes(k)&&!this.pressed('slide'))this.slide=true;
+    if(k===b.pause){this.page.pause();return}
+    if(k===b.mute){this.page.mute();return}
+    if(k===b.jump&&!this.pressed('jump')){this.jump=true;this.touchJump=false}
+    if(k===b.slide&&!this.pressed('slide'))this.slide=true;
     this.keys.add(k);
   }
   lock() {
@@ -166,9 +181,10 @@ export class Controls {
     if(this.page.playable()&&!this.touch)this.dragOnly=true;
   }
   clear(){
+    this.gyro.reset();
     this.keys.clear();
     for(const id of pads){this.pointers[id].clear();$(id).classList.remove('down')}
-    this.jump=this.slide=this.slideJump=this.focus=false;
+    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=false;
     this.swipe=null;
     this.aimId=this.moveId=null;
     this.strafe=this.forward=0;
@@ -178,7 +194,15 @@ export class Controls {
   }
   resetStick(){
     $('stick').style.left=$('stick').style.top='';$('knob').style.transform='';
+    if(this.stick.mode==='dpad')this.renderKeys();
     this.strafe=this.forward=0;
+  }
+  renderKeys(){
+    const {forward,strafe,locked}=this.stick;
+    const row=locked||forward>0?'u':forward<0?'d':'';
+    const col=strafe<0?'l':strafe>0?'r':'';
+    const el=$('stick');
+    if(el.dataset.dir!==row+col)el.dataset.dir=row+col;
   }
   renderLock(){
     const {locked,progress}=this.stick;
@@ -186,6 +210,7 @@ export class Controls {
       this.locked=locked;
       $('runLock').hidden=!locked;
       $('stick').classList.toggle('locked',locked);
+      if(this.stick.mode==='dpad')this.renderKeys();
     }
     if(progress!==this.progress){
       this.progress=progress;
@@ -194,10 +219,25 @@ export class Controls {
   }
   moveStick(x,y,begin){
     const stick=this.stick,el=$('stick');
-    if(begin)stick.begin(x,y,el.clientWidth*.401);
-    else stick.move(x,y);
+    if(begin){
+      const mode=this.page.settings.touchMoveMode;
+      if(mode==='floating'){
+        this.padLeft=$('touch').offsetLeft;this.padTop=$('touch').offsetTop;
+        stick.begin(x,y,el.clientWidth*.401,mode);
+      }else{
+        // Use the laid-out centre, including custom position, safe areas
+        // and the optional quarter-turn in a vertical WebView.
+        const rect=el.getBoundingClientRect();
+        const center=viewport.point({clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2});
+        stick.begin(center.x,center.y,mode==='dpad'?rect.width/3:rect.width*.401,mode);
+      }
+    }
+    stick.move(x,y);
     this.strafe=stick.strafe;this.forward=stick.forward;
-    el.style.left=stick.ox-this.padLeft+'px';el.style.top=stick.oy-this.padTop+'px';
+    if(stick.mode==='dpad')return this.renderKeys();
+    if(stick.mode==='floating'){
+      el.style.left=stick.ox-this.padLeft+'px';el.style.top=stick.oy-this.padTop+'px';
+    }
     $('knob').style.transform=`translate(${stick.dx}px,${stick.dy}px)`;
   }
   beginAim(e,{x,y}=viewport.point(e),fromButton=false){
@@ -217,9 +257,11 @@ export class Controls {
     }
     this.canvas.setPointerCapture(e.pointerId);
     const point=viewport.point(e);
-    if(finger&&(point.x<viewport.width*.46||e.currentTarget===$('stick'))&&this.moveId===null){
+    const onStick=e.currentTarget===$('stick');
+    const floating=this.page.settings.touchMoveMode==='floating';
+    if(finger&&onStick&&this.moveId!==null)return;
+    if(finger&&(onStick||floating&&point.x<viewport.width*.46)&&this.moveId===null){
       this.moveId=e.pointerId;
-      this.padLeft=$('touch').offsetLeft;this.padTop=$('touch').offsetTop;
       this.moveStick(point.x,point.y,true);
     }else if(this.aimId===null)this.beginAim(e,point);
   }
@@ -230,6 +272,13 @@ export class Controls {
     p.yaw+=dx*rate;
     p.pitch=clamp(p.pitch-dy*rate*(s.invert?-1:1),-1.527,1.527);
     // A flick can cross the dead zone and return between physics steps.
+    if(p.wall)checkWallLook(p.wall,p.yaw,p.pitch);
+  }
+  gyroTurn(yaw,pitch){
+    const {player:p,settings:s}=this.page;
+    if(!this.touch||!s.gyro||!this.page.playable()||this.page.frozen||p.mount||p.complete||p.respawning)return;
+    p.yaw+=yaw*s.gyroSensX;
+    p.pitch=clamp(p.pitch+pitch*s.gyroSensY*(s.invert?-1:1),-1.527,1.527);
     if(p.wall)checkWallLook(p.wall,p.yaw,p.pitch);
   }
   move(e){
@@ -264,17 +313,18 @@ export class Controls {
   }
   read(){
     if(this.page.player.mount){
-      this.jump=this.slide=this.slideJump=false;
+      this.jump=this.touchJump=this.slide=this.slideJump=false;
       if(this.touch){this.stick.stop();this.renderLock()}
       return {};
     }
     const has=k=>this.keys.has(k);
-    const turn=+has('ArrowRight') - +has('ArrowLeft');
+    const b=this.bindings;
+    const turn=+has(b.turnRight) - +has(b.turnLeft);
     this.page.player.yaw+=turn*2.13*DT;
-    const lateral=+has('KeyD')- +has('KeyA');
+    const lateral=+has(b.right)- +has(b.left);
     const strafe=clamp(this.strafe+lateral,-1,1);
-    const ahead=has('KeyW')||has('ArrowUp');
-    const back=has('KeyS')||has('ArrowDown');
+    const ahead=has(b.forward)||has(b.forwardAlt);
+    const back=has(b.back)||has(b.backAlt);
     // Hold the final slide step through takeoff so slide-jump physics apply.
     const p=this.page.player;
     const crouch=this.pressed('slide')||!!this.slide||!!(this.slideJump&&p.slide);
@@ -286,13 +336,15 @@ export class Controls {
     // If the entire sweep arrived between ticks, give a valid ground slide
     // its own step. Separate jump and crouch fingers still use normal priority.
     const slideFirst=!!(this.slideJump&&this.slide&&!p.slide&&p.ground&&forward>0&&p.speed>=tune.ground-1e-6);
-    const data={forward,strafe,walk:has('KeyQ'),focus:this.focus,align:this.page.settings.wallAlign,
+    const data={forward,strafe,walk:has(b.walk),focus:this.focus,align:this.page.settings.wallAlign,
       jump:this.jump&&!slideFirst,hold:this.pressed('jump'),slide:this.slide,
       // A tap that starts and ends between physics samples still gets one step.
       crouch};
+    // A quick tap can end before read(), even on a device with a keyboard.
+    if(data.jump&&this.touchJump)data.touchJump=true;
     if(smartWall)data.wallRun=this.stick.wallRun;
     this.slide=false;
-    this.jump=this.slideJump=slideFirst;
+    this.jump=this.touchJump=this.slideJump=slideFirst;
     return data;
   }
 }

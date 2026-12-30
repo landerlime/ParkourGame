@@ -1,10 +1,11 @@
 import {selectLevel,useSceneInput} from './level.js';
 import {makeNoise} from './geometry.js';
 import {bakeLight} from './lighting.js';
+import {packTiles} from './nearby.js';
 
 // Prepare the typed arrays and bounding spheres off the rendering thread.
 // No GPU objects cross the worker boundary and no vertex data is copied back.
-export async function bakeScene({map,layouts,noise},progress,local=false){
+export async function bakeScene({map,layouts,noise,near},progress,local=false){
   const {id}=map,indoor=id==='loop'||id==='backrooms'||id==='shift';
   const buffers=[];
   function keep(array){
@@ -13,8 +14,12 @@ export async function bakeScene({map,layouts,noise},progress,local=false){
   }
   function mesh(batch,name){
     const g=batch.geometry(),{center,radius}=g.boundingSphere;
-    const attributes=Object.entries(g.attributes).map(([key,a])=>[key,keep(a.array),a.itemSize]);
-    return {name,attributes,index:keep(g.index.array),center:center.toArray(),radius};
+    const attributes=Object.entries(g.attributes).map(([key,a])=>[key,a.array,a.itemSize]);
+    const raw={name,attributes,index:g.index.array,center:center.toArray(),radius};
+    if(near)packTiles(raw);
+    for(const [,array] of raw.attributes)keep(array);
+    keep(raw.index);
+    return raw;
   }
   const {prepareScenery,scenery}=await import('./maps/scenery.js');
   await prepareScenery(id);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {isStatic,packTiles,Nearby,fadeStart,fadeEnd,tileRange} from './nearby.js';
 import {viewport} from './viewport.js';
 import { Body } from './body.js';
 import { Ghost } from './ghost.js';
@@ -19,7 +20,7 @@ import { noiseTexture, random } from './geometry.js';
 import {clamp,rainAmount,smooth,chapter,pass} from './level.js';
 import shared from './atmosphere.glsl';
 import sun from './sun.glsl';
-import {castSun,lightAt,roomProbe} from './lighting.js';
+import {castSun,roomProbe} from './lighting.js';
 import rooms from './maps/rooms.glsl';
 import outdoors from './maps/outdoors.glsl';
 import {signTexture} from './maps/signs.js';
@@ -98,10 +99,11 @@ function lampBatch(points,un){
   geometry.setAttribute('shade',new THREE.Float32BufferAttribute(v,4));
   return new THREE.Points(geometry,new THREE.ShaderMaterial({
     uniforms:un,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
-    vertexShader:`attribute vec4 shade; varying vec3 c; uniform float height;
+    vertexShader:`attribute vec4 shade; varying vec3 c; uniform float height,quality;
+    uniform vec2 nearFog;
     void main(){
       vec4 mv=viewMatrix*vec4(position,1.);
-      c=shade.rgb*(1.-smoothstep(34.,156.,-mv.z));
+      c=shade.rgb*(1.-(quality<-.5?smoothstep(nearFog.x,nearFog.y,length(mv.xyz)):smoothstep(34.,156.,-mv.z)));
       mv.z+=min(.25,-.035*mv.z);
       gl_Position=projectionMatrix*mv;
       gl_PointSize=clamp(height*shade.w/max(1.,-mv.z),1.,183.);
@@ -125,7 +127,6 @@ function particles(un){
     uniforms:un,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
     vertexShader:`uniform float time,rain,height;attribute float seed;varying vec4 shade;
     uniform highp sampler3D irradiance;
-    uniform bool afterBell;
     void main(){
       vec3 sz=vec3(52.,28.,60.);
       vec3 off=vec3(time*.78,-time*.42+sin(time*.45+seed*44.)*.4,time*.53);
@@ -139,8 +140,8 @@ function particles(un){
       vec3 volume=vec3(world.x,-world.z,world.y);
       volume=(volume+vec3(${chapter.stages||chapter.pinwheels?'64.,244.':chapter.id==='strand'?'232.,120.':'176.,40.'},16.))/vec3(352.,480.,48.);
       vec2 exposure=texture(irradiance,volume).rg;
-      float openAir=afterBell?exposure.g:exposure.r;
-      ${chapter.id==='mall'?'openAir=max(openAir,.63*texture(irradiance,volume).g);':''}
+      float openAir=exposure.r;
+      ${chapter.id==='mall'?'openAir=max(openAir,.63*exposure.g);':''}
       lum*=mix(.2+.8*openAir,smoothstep(.38,.88,openAir),rain);
       shade=vec4(mix(vec3(.879,.857,.747),vec3(.771,.841,.854),rain),lum*(.123+seed*.336));
       ${chapter.id==='nap'?`
@@ -237,7 +238,7 @@ function lightTexture(pixels,volume=false){
 }
 
 export class View {
-  constructor(canvas,models,noise) {
+  constructor(canvas,models,noise,level) {
     this.ren=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
     this.ren.autoClear=true;
     this.ren.info.autoReset=false;
@@ -245,19 +246,19 @@ export class View {
     this.cam=new THREE.PerspectiveCamera(60,1,.054,1850);
     this.cam.rotation.order='YXZ';
     const un=this.un={time:{value:0},grain:{value:noiseTexture(noise)},rain:{value:0},quality:{value:1},
+      nearFog:{value:new THREE.Vector2(fadeStart,fadeEnd)},
       leftFoot:{value:new THREE.Vector3(0,-999,0)},rightFoot:{value:new THREE.Vector3(0,-999,0)},
       baked:{value:null},signs:{value:null},passage:{value:0},mirrorClip:{value:-1000},mirrorVP:{value:new THREE.Matrix4()},reflection:{value:null},
       causticMap:{value:null},flatWindows:{value:null},leaves:{value:null},roadScan:{value:null},brickScan:{value:null},pavement:{value:null},
       grassScan:{value:null},rubberScan:{value:null},cementScan:{value:null},patinaScan:{value:null},
       mirrorFloor:{value:-1000},shops:{value:null},floorTile:{value:null},plaster:{value:null},apartments:{value:null},
-      height:{value:800},afterBell:{value:false},irradiance:{value:null},castMap:{value:null},sunView:{value:new THREE.Matrix4()},
+      height:{value:800},irradiance:{value:null},castMap:{value:null},sunView:{value:new THREE.Matrix4()},
       directLight:{value:new THREE.Vector3()}};
     this.models=models;
     this.runners=new Map();
     this.speedLens=new SpeedLens();
-    this.frames=0;this.blend=1;
-    this.scale=1;
-    this.resize();
+    this.blend=1;
+    this.quality(level);
   }
   async prepareSkin(skin){
     const [load,color]=additional[skin];
@@ -304,8 +305,7 @@ export class View {
       this.sun=this.mirrorTarget=this.water=null;
     }
     this.world=new THREE.Scene();
-    this.barrier=null;
-    un.afterBell.value=false;
+    this.data=data;
     this.mapId=chapter.id;
     const defines={...materials.defines,[chapter.id.toUpperCase()]:1};
     if(chapter.style==='pool')defines.POOL=1;
@@ -313,46 +313,42 @@ export class View {
     un.irradiance.value=data.light?lightTexture(data.light,true):null;
     const material=new THREE.ShaderMaterial({uniforms:un,vertexShader:surfaceVertex,
       fragmentShader:materials.fragment,defines});
+    this.surface=material;
     this.summer=materials.toys;
     for(const [key,map] of Object.entries(materials.maps))un[key].value=map;
     this.layouts=[];
     for(const layout of data.layouts){
-      const group=chapter.bellAt!=null||chapter.id==='summer'?new THREE.Scene():new THREE.Group();
+      const group=new THREE.Group(),solids=new THREE.Scene();
+      group.add(solids);
       this.world.add(group);
       for(const raw of layout.meshes){
+        if(isStatic(raw.name))continue;
         const mesh=meshFrom(raw,raw.name==='Office glazing'?new THREE.ShaderMaterial({
           uniforms:un,vertexShader:surfaceVertex,fragmentShader:materials.fragment,
           defines:{...defines,GLAZING:1},transparent:true,depthWrite:false
         }):material);
-        if(raw.name==='Before bell')this.barrier=mesh;
         group.add(mesh);
       }
       let probe=null;
       const atlas=lightTexture(layout.atlas);
       if(layout.glyphs)un.signs.value=signTexture(layout.glyphs);
       if(chapter.id==='mall'||chapter.id==='shift')probe=roomProbe(layout.fixtures,false);
-      if(chapter.id==='nap'){
-        const field=data.light;
-        probe=(x,y,z)=>lightAt(field,x,y,z,un.afterBell.value);
-      }
-      if(chapter.id!=='shift')this.castLayout(group.isScene?group:this.world);
       if(layout.water){
         this.water=meshFrom(layout.water,new THREE.ShaderMaterial({uniforms:un,defines,vertexShader:surfaceVertex,
           fragmentShader:shared+waterColor,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}));
         this.water.renderOrder=2;
         group.add(this.water);
       }
-      if(layout.water||['nap','mall','monument'].includes(chapter.id)){
-        this.mirrorCam=new THREE.PerspectiveCamera();
-        this.mirrorTarget=new THREE.WebGLRenderTarget(480,270);
-      }
       if(layout.lamps.length)group.add(lampBatch(layout.lamps,un));
-      this.layouts.push({group,atlas,probe});
+      this.layouts.push({group,atlas,probe,solids,meshes:layout.meshes.filter(m=>isStatic(m.name))});
     }
     this.showPass();
     // The office uses the actual ceiling fixtures for both the room
     // and the runner. It has no outdoor weather or 3-D skylight field.
-    if(chapter.id!=='shift')this.world.add(particles(un));
+    this.weather=chapter.id!=='shift'?particles(un):null;
+    if(this.weather)this.world.add(this.weather);
+    const [x,,z]=chapter.hero??[0,0,0];
+    this.setRange({x,z:-z});
     const sky=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.ShaderMaterial({uniforms:un,defines,
       vertexShader:skyVertex,fragmentShader:shared+materials.sky,side:THREE.BackSide,depthWrite:false}));
     sky.frustumCulled=false;sky.renderOrder=20;
@@ -383,14 +379,42 @@ export class View {
     }
     await Promise.all(programs);
   }
-  // Only architecture casts shadows. A layout change reuses the
-  // existing depth target and excludes the sky and dust particles.
-  castLayout(scene){
-    const signs=scene.getObjectsByProperty('name','Signage');
-    if(chapter.pinwheels)scene.traverse(o=>{if(o.name.startsWith('Windmill ')&&o.visible)signs.push(o)});
-    for(const s of signs)s.visible=false;
-    this.sun=castSun(this.ren,scene,this.un,true,this.sun);
-    for(const s of signs)s.visible=true;
+  // Keep dynamic pickups, water and the runner intact when quality changes.
+  // A cached full-detail bake is packed once, only if the player requests it.
+  setRange(position){
+    const near=this.level<0;
+    this.sun?.dispose();this.mirrorTarget?.dispose();
+    this.sun=this.mirrorTarget=null;
+    this.un.castMap.value=this.un.reflection.value=null;
+    this.cam.far=near?tileRange:1850;
+    if(this.weather){
+      const g=this.weather.geometry;
+      g.setDrawRange(0,near?Math.ceil(g.attributes.position.count/3):Infinity);
+    }
+    for(const l of this.layouts){
+      const {solids,meshes}=l;
+      for(const mesh of solids.children)mesh.geometry.dispose();
+      solids.clear();
+      const add=raw=>{
+        const mesh=meshFrom(raw,this.surface);
+        solids.add(mesh);
+        return mesh;
+      };
+      if(near){
+        for(const raw of meshes)this.data.bytes+=packTiles(raw);
+        l.nearby=new Nearby(meshes,add);
+        l.nearby.update(position);
+      }else{
+        l.nearby=null;
+        for(const raw of meshes)add(raw);
+      }
+      if(chapter.id!=='shift'){
+        const signs=solids.getObjectsByProperty('name','Signage');
+        for(const mesh of signs)mesh.visible=false;
+        this.sun=castSun(this.ren,solids,this.un,true,this.sun);
+        for(const mesh of signs)mesh.visible=true;
+      }
+    }
   }
   showPass(){
     this.toys=this.summer?.windmills(this.world,this.un);
@@ -401,6 +425,8 @@ export class View {
     if(this.body)this.body.volume=this.volume;
   }
   reflect(elevation){
+    this.mirrorCam??=new THREE.PerspectiveCamera();
+    this.mirrorTarget??=new THREE.WebGLRenderTarget(480,270);
     const {mirrorTarget:rt,cam,un,mirrorCam:mirror,ren}=this;
     const size=(chapter.id==='nap'?[256,384,544]:[320,512,768])[this.level??1],w=Math.min(size,Math.floor(size*cam.aspect)),h=Math.floor(w/cam.aspect);
     if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
@@ -420,26 +446,21 @@ export class View {
   }
   resize(){
     const w=Math.max(2,viewport.width),h=Math.max(2,viewport.height);
-    const maxPixels=[850000,1820000,3200000][this.level??1];
-    const ratio=Math.min(devicePixelRatio||1,Math.sqrt(maxPixels/(w*h)))*this.scale;
-    this.ren.setPixelRatio(ratio);
-    this.ren.setSize(w,h,false);
+    const maxPixels=this.level<0?400000:[850000,1820000,3200000][this.level??1];
+    const ratio=Math.min(devicePixelRatio||1,Math.sqrt(maxPixels/(w*h)));
+    this.ren.setDrawingBufferSize(w,h,ratio);
     this.un.height.value=h*ratio;
     this.cam.aspect=w/h;
     this.cam.updateProjectionMatrix();
-    this.frames=0;
   }
   quality(level){
-    this.level=level;this.scale=1;this.un.quality.value=level;
+    const changed=(level<0)!==(this.level<0);
+    this.level=level;this.un.quality.value=level;
+    if(changed&&this.world)this.setRange(this.cam.position);
     this.resize();
   }
   draw(p,dt,home,settings) {
     if(this.un.passage.value!==pass)this.showPass();
-    if(this.barrier&&this.un.afterBell.value!==(p.cp>=chapter.bellAt)){
-      this.un.afterBell.value=p.cp>=chapter.bellAt;
-      this.barrier.visible=!this.un.afterBell.value;
-      this.castLayout(this.layouts[0].group);
-    }
     const {cam,un}=this,t=un.time.value+=dt;
     const amt=settings.motion;
     if(home&&this.backdrop){
@@ -529,7 +550,7 @@ export class View {
         this.reflect(plane);
       }
     }
-    if(this.water)this.reflect(chapter.waterline??(cam.position.z< -220?2.22:-.14));
+    if(this.water&&this.level>=0)this.reflect(chapter.waterline??(cam.position.z< -220?2.22:-.14));
     if(chapter.id==='mall'){
       // Hold the last landing's reflection plane through a jump. The
       // escalators themselves have a ribbed finish, not a flat mirror.
@@ -541,9 +562,10 @@ export class View {
         this.reflect(plane);
       }
     }
+    this.layouts[pass].nearby?.update(cam.position);
     this.toys?.(p,cam,t);
     this.ren.render(this.scene,cam);
-    this.speedLens.draw(this.ren,cam,p,dt,home||settings.speedBlur===false);
+    this.speedLens.draw(this.ren,cam,p,dt,home||this.level<0||settings.speedBlur===false);
     if(posed)this.body.draw(this.ren);
     if(!home&&this.skin==='pilot')this.speedLens.drawShock(this.ren,cam);
   }

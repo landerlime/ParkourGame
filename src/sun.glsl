@@ -1,12 +1,11 @@
 uniform highp sampler3D irradiance;
-#ifdef NAP
-uniform bool afterBell;
-#endif
 uniform vec3 leftFoot, rightFoot;
 uniform highp sampler2D castMap;
 uniform mat4 sunView;
 
-float sunTest(vec3 pos,vec3 N) {
+float sunTest(vec3 pos,vec3 N,float sky) {
+  // Reuse the baked exposure when there is no camera-independent shadow map.
+  if(quality<-.5)return .86*smoothstep(.12,.94,sky);
   vec3 q=(sunView*vec4(pos+N*.25,1.)).xyz*.5+.5;
   if(max(abs(q.x-.5),abs(q.y-.5))>.495)return 1.;
   float dep=q.z-.000195;
@@ -51,9 +50,6 @@ vec2 irradianceAt(vec3 v){
     vec3 q=vec3(v.x+176.,40.-v.z,v.y+16.)/vec3(352.,480.,48.);
   #endif
   vec2 f=texture(irradiance,q).rg;
-  #ifdef NAP
-    if(afterBell)f.x=f.y;
-  #endif
   return mix(f,vec2(.95,0.),smoothstep(24.,35.,v.y));
 }
 

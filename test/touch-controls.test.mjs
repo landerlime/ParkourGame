@@ -14,10 +14,14 @@ function phone(t,rotated=false,level='race'){
     elements[id]=Object.assign(new EventTarget(),{
       classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k)},
       style:{setProperty(k,v){this[k]=v}},focus(){},setPointerCapture(){},
-      clientWidth:100,offsetLeft:12,offsetTop:5
+      clientWidth:100,offsetLeft:12,offsetTop:5,dataset:{}
     });
   }
   const screen=(x,y)=>rotated?{clientX:390-y,clientY:x}:{clientX:x,clientY:y};
+  elements.stick.getBoundingClientRect=()=>{
+    const {clientX,clientY}=screen(170,260);
+    return {left:clientX-60,top:clientY-60,width:120,height:120};
+  };
   elements.jump.getBoundingClientRect=()=>{
     const {clientX,clientY}=screen(746,288);
     return {left:clientX-47,top:clientY-47,width:94,height:94};
@@ -32,7 +36,7 @@ function phone(t,rotated=false,level='race'){
   });
   const events=[];
   const player=Object.assign(new Runner(name=>events.push(name)),{x:0,z:-10,vz:tune.ground,yaw:0,pitch:0});
-  const controls=new Controls({player,settings:{autoRun:true,touchAccel:false},playable:()=>true});
+  const controls=new Controls({player,settings:{touchMoveMode:'floating',autoRun:true,touchAccel:false},playable:()=>true,inMenu:()=>false});
   const send=(type,id,x,y,el=document)=>el.dispatchEvent(Object.assign(new Event(type),{pointerType:'touch',pointerId:id,...screen(x,y)}));
   const press=(pad,id,x,y)=>send('pointerdown',id,x,y,elements[pad]);
   const move=(id,x,y)=>send('pointermove',id,x,y);
@@ -41,13 +45,62 @@ function phone(t,rotated=false,level='race'){
   return {elements,controls,player,events,press,move,release,send,push};
 }
 
-function nearWall(t,side,rotated=false){
+for(const rotated of [false,true]){
+  test('fixed touch starts at the saved centre, with independent aim, rotated='+rotated,t=>{
+    const {controls,elements,player,press,move,release}=phone(t,rotated);
+    controls.page.settings.touchMoveMode='fixed';
+    press('stick',1,170,216);
+    assert.equal(controls.read().forward,1);
+    move(1,170,90);
+    assert.deepEqual([controls.stick.ox,controls.stick.oy],[170,260]);
+    assert.equal(elements.stick.style.left,'');
+    assert.equal(elements.stick.style.top,'');
+    press('world',2,550,170);move(2,580,170);
+    assert.ok(player.yaw>0);
+    move(1,170,260);
+    assert.equal(controls.read().forward,0);
+    release(1,170,260);
+    assert.equal(controls.aimId,2);
+    assert.equal(elements.knob.style.transform,'');
+  });
+
+  test('direction pad steers on one pointer while jumping, rotated='+rotated,t=>{
+    const {controls,player,press,move,release,elements,send}=phone(t,rotated);
+    controls.page.settings.touchMoveMode='dpad';
+    for(const f of [1,-1]){
+      const y=260-40*f;
+      press('stick',1,170,y);
+      for(const side of [0,-1,0,1]){
+        move(1,170+side*40,y);
+        const data=controls.read();
+        assert.deepEqual([data.forward,data.strafe],[f,side]);
+        assert.equal(elements.stick.dataset.dir,(f>0?'u':'d')+(side<0?'l':side?'r':''));
+        player.tick(data);
+        assert.ok(Math.abs(Math.hypot(player.aimX,player.aimZ)-1)<1e-8);
+        assert.equal(player.yaw,0);
+      }
+      press('jump',2,746,288);
+      const data=controls.read();
+      assert.ok(data.jump&&data.touchJump&&data.strafe===1&&data.forward===f);
+      release(2,746,288);
+      send(f>0?'pointerup':'pointercancel',1,210,y);
+      assert.equal(elements.stick.dataset.dir,'');
+      assert.equal(controls.read().forward,0);
+      assert.equal(controls.read().strafe,0);
+    }
+  });
+}
+
+function nearWall(t,side,rotated=false,mode='floating'){
   const device=phone(t,rotated,'city');
   const {controls,player,press,move}=device;
   controls.page.settings.autoRun=false;
+  controls.page.settings.touchMoveMode=mode;
   Object.assign(player,{x:side>0?-12.02:11.92,y:22,z:77,ground:false,coyote:0});
-  press('world',1,110,300);
-  const steer=(x,y=0)=>move(1,110+40.1*x,300-40.1*y);
+  const [cx,cy]=mode==='floating'?[110,300]:[170,260];
+  press(mode==='floating'?'world':'stick',1,cx,cy);
+  const r=controls.stick.radius;
+  const steer=(x,y=0)=>move(1,cx+r*x,cy-r*y);
   const step=()=>player.tick(controls.read());
   return {...device,steer,step};
 }
@@ -72,7 +125,49 @@ for(const side of [-1,1])test('smart wall run starts sideways, holds with less p
   assert.deepEqual(events.filter(e=>e==='wall'),['wall']);
 });
 
-test('forward to side keeps the run, outward steering releases immediately even with forward input',t=>{
+for(const mode of ['fixed','floating','dpad'])for(const side of [-1,1]){
+  test(mode+' keeps both forward diagonals on wall side '+side,t=>{
+    const {player,steer,step,events,press}=nearWall(t,side,side<0,mode);
+    steer(0,1);step();
+    const contact=player.wall;
+    assert.equal(contact?.side,side);
+    for(const x of [side,-side]){
+      steer(x*.8,.8);
+      for(let i=0;i<24;i++){
+        step();
+        assert.equal(player.wall,contact);
+      }
+      assert.ok(player.aimX*x>0&&player.aimZ>0);
+    }
+    assert.equal(events.filter(e=>e==='wall').length,1);
+    press('jump',2,746,288);step();
+    assert.ok(player.lostWall?.kicked&&!player.wall);
+  });
+}
+
+for(const mode of ['fixed','floating'])for(const side of [-1,1]){
+  test(mode+' holds through 70 degrees and releases beyond it on wall side '+side,t=>{
+    const {player,steer,step}=nearWall(t,side,side<0,mode);
+    steer(0,1);step();
+    const contact=player.wall;
+    assert.equal(contact?.side,side);
+    const outward=(degrees,travel=1)=>{
+      const a=degrees*Math.PI/180;
+      steer(-side*travel*Math.sin(a),travel*Math.cos(a));
+    };
+    for(const degrees of [46,60,69.9,70]){
+      outward(degrees,.6);
+      for(let i=0;i<16;i++){step();assert.equal(player.wall,contact)}
+    }
+    outward(70);step();
+    assert.equal(player.wall,contact);
+    outward(70.1);step();
+    assert.equal(player.wall,null);
+    assert.equal(player.lostWall.releasedAt,player.time);
+  });
+}
+
+test('forward to side keeps the run, outward steering past 70 degrees releases immediately',t=>{
   const {player,steer,step}=nearWall(t,1);
   steer(0,1);step();
   const contact=player.wall;
@@ -152,6 +247,84 @@ test('sideways touch never substitutes for forward input on a front climb',t=>{
   assert.equal(player.action,'air');
   steer(0,1);step();
   assert.equal(player.action,'climb');
+});
+
+for(const mode of ['smart','classic'])test(mode+' touch jumps keep the front grip during ascent and slip',t=>{
+  const {player,controls,events,steer,step,press,release}=nearWall(t,1);
+  controls.page.settings.touchWallMode=mode;
+  player.yaw=Math.PI/2;
+  steer(0,1);step();
+  const grip=player.scramble;
+  assert.ok(grip);
+  for(const phase of ['climb','slip']){
+    for(let i=0;i<2/DT&&player.action!==phase;i++)step();
+    assert.equal(player.action,phase);
+    for(const pad of ['jump','leftJump']){
+      const y=player.y;
+      press(pad,2,746,288);release(2,746,288);step();
+      assert.equal(player.scramble,grip);
+      assert.ok(phase==='climb'?player.y>y:player.y<y);
+      assert.equal(player.buffer,0);
+    }
+  }
+  assert.ok(!events.includes('kick'));
+  // On the same device the physical space bar still kicks off the wall.
+  controls.down({code:'Space',preventDefault(){}});
+  step();
+  assert.equal(player.scramble,null);
+  assert.equal(player.vx,-tune.reboundSpeed);
+  assert.equal(events.filter(e=>e==='kick').length,1);
+});
+
+test('a front climb tap is consumed before turning, then a new tap can kick off the side',t=>{
+  const {player,events,steer,step,press,release}=nearWall(t,1);
+  player.yaw=Math.PI/2;
+  steer(0,1);step();
+  assert.equal(player.action,'climb');
+  press('jump',2,746,288);release(2,746,288);
+  player.yaw=0;
+  step();
+  assert.equal(player.action,'wall');
+  assert.ok(!events.includes('kick'));
+  press('jump',2,746,288);step();
+  assert.ok(player.lostWall?.kicked&&player.vy>0);
+});
+
+test('touch still gets 120 ms to kick after running off a wall',t=>{
+  const {player,steer,step,press,release}=nearWall(t,1);
+  Object.assign(player,{yaw:Math.PI,vz:-19});
+  steer(0,1);step();
+  assert.ok(player.wall);
+  for(let i=0;i<15&&player.wall;i++)step();
+  assert.equal(player.action,'air');
+  for(let i=1;i<Math.floor(.12/DT);i++)step();
+  press('leftJump',2,92,140);release(2,92,140);step();
+  assert.ok(player.lostWall?.kicked&&player.vy>0);
+});
+
+test('a touch jump can start a ledge climb and another tap cannot interrupt the ascent',t=>{
+  const {player,events,step,press,release}=nearWall(t,1);
+  Object.assign(player,{yaw:Math.PI/2,y:34.5,vz:0});
+  for(let i=0;i<2;i++){
+    press('jump',2,746,288);step();release(2,746,288);
+    assert.equal(player.action,'climb');
+    assert.ok(player.vault?.tall);
+  }
+  for(let i=0;i<1/DT&&!player.ground;i++)step();
+  assert.ok(player.ground&&player.y===37);
+  assert.ok(!events.includes('kick'));
+});
+
+test('a touch jump buffered just before frontal contact climbs instead of rebounding',t=>{
+  const {player,events,steer,step,press,release}=nearWall(t,1);
+  Object.assign(player,{x:-12.37,y:34,yaw:Math.PI/2,vx:tune.ground,vz:0,vy:5,
+    jumpAge:.1,groundLaunch:true,takeoff:.7,airLimit:tune.ground});
+  steer(0,1);
+  press('leftJump',2,92,140);release(2,92,140);step();
+  assert.ok(player.buffer>0&&!player.vault);
+  for(let i=0;i<8;i++)step();
+  assert.equal(player.action,'climb');
+  assert.ok(player.vault?.tall&&!events.includes('kick'));
 });
 
 test('classic mode requires forward and keeps its original release window',t=>{
@@ -263,5 +436,21 @@ test('pad layout adapts to phone safe areas, saved positions, and invalid prefer
       if(prefs)assert.equal(pads.jump.opacity,65);
     }
     assert.equal(placePads(w,h,saved,false).leftJump,undefined);
+  }
+});
+
+test('the entire direction square stays clear of other buttons even with a saved layout',()=>{
+  for(const [w,h] of [[320,374],[390,844],[640,320],[844,390],[1024,768]]){
+    for(const saved of [null,{stick:{x:.5,y:.55,size:145,opacity:70},jump:{x:.6,y:.6}}]){
+      const {stick,...buttons}=placePads(w,h,saved,true,true);
+      const r=stick.size/2;
+      assert.ok(stick.x>=r&&stick.x<=w-r&&stick.y>=r&&stick.y<=h-r);
+      if(saved)assert.equal(stick.opacity,70);
+      for(const b of Object.values(buttons)){
+        const dx=Math.max(0,Math.abs(stick.x-b.x)-r);
+        const dy=Math.max(0,Math.abs(stick.y-b.y)-r);
+        assert.ok(Math.hypot(dx,dy)>=b.size/2);
+      }
+    }
   }
 });

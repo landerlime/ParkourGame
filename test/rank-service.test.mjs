@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ToyRanks,breakdown,publishedMaps,rankError} from '../src/rank-service.js';
 import {maps} from '../src/maps/catalog.js';
-import {boardFor} from '../src/rank-score.js';
+import {ENTRY_SCORE,boardFor} from '../src/rank-score.js';
 
 const unranked={ranked:false,rank:0,score:0,scoreNote:''};
 const ranked=(score,scoreNote='',rank=1)=>({ranked:true,rank,score,scoreNote});
@@ -29,6 +29,103 @@ function fixture(requests=immediate){
   };
   return {ranks:new ToyRanks({toy},requests),records,toy,reads,writes};
 }
+
+test('starting a published course registers once per board without writing any aggregate',async()=>{
+  const {ranks,records,writes,reads}=fixture();
+  for(const id of ['station','unknown','nap','nap','strand','mall','summer']){
+    await Promise.all([ranks.enter(id),ranks.enter(id)]);
+  }
+  assert.deepEqual(reads,[4,1,2,3]);
+  assert.deepEqual(writes,reads.map(board=>({board,score:ENTRY_SCORE})));
+  assert.equal(records.has(5),false);
+  assert.deepEqual(await ranks.mine(4),{ranked:false,entered:true});
+  ranks.invalidate();
+  await ranks.enter('nap');
+  assert.equal(writes.length,4);
+  assert.deepEqual(await ranks.submit(4,{nap:6500}),{hadScore:false});
+  assert.equal(records.get(4).score,-6500);
+  assert.deepEqual(breakdown(records.get(5)),{nap:6500});
+  ranks.invalidate();
+  await ranks.enter('nap');
+  assert.equal(writes.length,6);
+});
+
+test('an in-flight registration and finish serialize without losing the real time',async()=>{
+  const {ranks,toy,records,writes}=fixture();
+  const posted=Promise.withResolvers(),consent=Promise.withResolvers(),post=toy.submitScore;
+  toy.submitScore=async req=>{
+    if(req.score===ENTRY_SCORE){posted.resolve();await consent.promise}
+    return post(req);
+  };
+  const entering=ranks.enter('strand');
+  await posted.promise;
+  const finish=ranks.submit(1,{strand:5800});
+  assert.equal(entering,ranks.enter('strand'));
+  consent.resolve();
+  await entering;
+  assert.deepEqual(await finish,{hadScore:false});
+  assert.deepEqual(writes.map(w=>w.score),[ENTRY_SCORE,-5800,1_994_200]);
+  assert.equal(records.get(1).score,-5800);
+});
+
+test('registration respects stale accounts, refusals and manual recovery',async()=>{
+  const {ranks,toy,writes,records}=fixture();
+  const request=Promise.withResolvers(),release=Promise.withResolvers(),read=toy.getMyRank;
+  toy.getMyRank=()=>{request.resolve();return release.promise};
+  const entering=ranks.enter('strand');
+  await request.promise;
+  ranks.invalidate();
+  release.resolve(unranked);
+  await entering;
+  assert.equal(writes.length,0);
+  toy.getMyRank=read;
+  const post=toy.submitScore;
+  let prompts=0;
+  toy.submitScore=()=>{prompts++;throw {type:'user_denied'}};
+  await Promise.all([ranks.enter('strand'),ranks.enter('summer')]);
+  await assert.rejects(ranks.submit(1,{strand:6300}),{type:'user_denied'});
+  assert.equal(prompts,1);
+  toy.submitScore=post;
+  await ranks.submit(1,{strand:6300},true);
+  await ranks.enter('summer');
+  assert.equal(records.get(3).score,ENTRY_SCORE);
+  assert.deepEqual(breakdown(records.get(5)),{strand:6300});
+});
+
+test('guests and failed entries never block a later finish',async()=>{
+  const {ranks,toy,writes}=fixture(),read=toy.getMyRank;
+  toy.getMyRank=()=>{throw {type:'not_logged_in'}};
+  await ranks.enter('strand');
+  assert.deepEqual(writes,[]);
+  toy.getMyRank=read;
+  const post=toy.submitScore;
+  toy.submitScore=()=>{throw {type:'timeout'}};
+  await ranks.enter('nap');
+  toy.submitScore=post;
+  await ranks.submit(4,{nap:5750});
+  assert.deepEqual(writes.map(w=>w.score),[-5750,1_994_250]);
+});
+
+test('only show a finish count when the entry boundary or the entire board is visible',async()=>{
+  const {ranks,toy}=fixture();
+  const finish=rank=>ranked(-6000-rank,'',rank);
+  const entry=rank=>ranked(ENTRY_SCORE,'',rank);
+  const read=(total,list)=>{
+    toy.getRankInfo=()=>({total,list});
+    return ranks.list(1,true);
+  };
+  const rows=Array.from({length:100},(_,i)=>finish(i+1));
+  assert.deepEqual(await read(500,[entry(3),finish(1),finish(2),entry(4)]),
+    {total:500,list:[finish(1),finish(2)],finishers:2});
+  assert.deepEqual(await read(250,[entry(1),entry(2)]),{total:250,list:[],finishers:0});
+  assert.equal((await read(100,rows)).finishers,100);
+  assert.equal((await read(101,rows)).finishers,undefined);
+  assert.equal((await read(101,[finish(1),entry(3)])).finishers,undefined);
+  assert.equal((await read(101,[finish(1),entry(2),finish(3)])).finishers,undefined);
+  toy.getRankInfo=undefined;
+  toy.getRankList=()=>[finish(1),entry(2)];
+  assert.deepEqual(await ranks.list(1,true),{total:null,list:[finish(1)]});
+});
 
 test('menu reordering keeps existing Toy scores and posts each improved time to the same map',async()=>{
   const {ranks,records,writes}=fixture();
@@ -115,7 +212,7 @@ test('failed reads are retryable and do not silently become empty leaderboards',
   host.toy.getRankInfo=()=>({total:0,list:null});
   await assert.rejects(ranks.list(2),{type:'invalid'});
   host.toy.getRankInfo=()=>({total:0,list:[]});
-  assert.deepEqual(await ranks.list(2),{list:[],total:0});
+  assert.deepEqual(await ranks.list(2),{list:[],total:0,finishers:0});
   await assert.rejects(ranks.mine(2),{type:'invalid'});
   host.toy.getMyRank=()=>unranked;
   assert.deepEqual(await ranks.mine(2),unranked);

@@ -3,7 +3,7 @@
 export const sillLine=[
   [153,109.8,'j'],[159.5,104],[162.7,104,'k'],
   [166,107.6],[168.1,107.6,'k'],[176,102.2],[177.5,102.2,'k'],
-  [183,106.1],[184.6,106.1,'k'],[191.2,100],[192.4,96]
+  [183,106.1],[183.25,106.1,'k'],[191.2,100],[192.4,96]
 ];
 // Leave the last wall before the roof line ends to pick up the outer
 // jamb, then fall onto the track.

@@ -16,8 +16,9 @@ createServer(async(req,res)=>{
     let body,type=mime.html,cache='no-store';
     if(['/dist/index.html','/RouteAtlas.html','/CourseGuide.html','/test.html'].includes(p)){
       body=await readFile(p==='/test.html'?'test/sandbox.html':p.slice(1));
-    }else if(file==='index.html'||resource.test(file)){
-      if(file!=='index.html'){
+    }else if(file==='index.html'||file==='LICENSE.txt'||resource.test(file)){
+      if(file==='LICENSE.txt')type='text/plain; charset=utf-8';
+      else if(file!=='index.html'){
         type=mime[file.split('.').pop()];
         cache='public, max-age=31536000, immutable';
       }

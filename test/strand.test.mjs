@@ -350,6 +350,32 @@ function retry(p){
   assert.equal(p.respawning,0);
 }
 
+test('manual return keeps the last unlocked platform, elapsed time and drop count',()=>{
+  selectLevel('strand');
+  const events=[],p=new Runner(e=>events.push(e));
+  p.yaw=1;
+  p.returnToCheckpoint();
+  assert.deepEqual([p.started,p.time,p.yaw,p.respawning],[false,0,0,0]);
+  p.tick({forward:1});
+  const {intake}=strandStarts;
+  land(p,intake);
+  const left=p.lockedCheckpoints.size,time=p.time;
+  Object.assign(p,{z:127,y:20,vx:9,vy:-3,boost:4,ground:false});
+  p.returnToCheckpoint();
+  assert.ok(p.respawning>0);
+  p.tick({jump:true});
+  const remaining=p.respawning;
+  p.returnToCheckpoint();
+  assert.equal(p.respawning,remaining);
+  retry(p);
+  assert.deepEqual([p.x,p.y,p.z,p.yaw],[intake.x,intake.height,intake.z,intake.yaw]);
+  assert.deepEqual([p.speed,p.vy,p.boost,p.falls,p.lockedCheckpoints.size],[0,0,0,0,left]);
+  assert.ok(p.started&&p.time>time&&p.ground);
+  assert.ok(!events.includes('fall'));
+  p.newRun();
+  assert.deepEqual([p.z,p.time,p.lockedCheckpoints.size],[0,0,left+1]);
+});
+
 test('landing before the final ramp leaves the previous checkpoint active after a missed transfer',()=>{
   selectLevel('strand');
   const splashes=[],{x,z,yaw}=strandStarts.lowGate;

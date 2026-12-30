@@ -10,6 +10,20 @@ export function boardFor(mapId){
   return i>=0&&i<4?i+1:5;
 }
 
+// Toy keeps the highest score. Its minimum is below every valid finish
+// (-1,999,999 or higher), even if another device finishes during entry.
+export const ENTRY_SCORE=-16_777_216;
+
+// Rank is one-based and includes the runner. Only those strictly behind
+// them count, including entrants who haven't finished yet.
+export function passedPercent(rank,total){
+  if(!Number.isSafeInteger(total)||!Number.isSafeInteger(rank)||rank<1||rank>total)return null;
+  const tenths=Math.round((total-rank)/total*1000);
+  if(tenths===1000)return '>99.9%';
+  if(!tenths&&rank<total)return '<0.1%';
+  return tenths/10+'%';
+}
+
 // t1 stores integer physics ticks (120 Hz). Eight completed courses can earn
 // at most 15,999,992 points, below Toy's integer ceiling of 16,777,215.
 const format='t1',credit=2_000_000;

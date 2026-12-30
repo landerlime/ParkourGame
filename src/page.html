@@ -36,7 +36,7 @@
         <button id="start" disabled>开始游戏</button>
         <button id="landscapeBtn" hidden>横屏游玩</button>
         <button data-open="ranks">排行榜</button>
-        <button data-open="help">操作指南</button>
+        <button data-open="help">操作按键</button>
         <button data-open="options">游戏设置</button>
       </nav>
     </div>
@@ -84,7 +84,8 @@
       <div id="speedTrack" aria-hidden="true"></div>
     </div>
     <div id="pauseBtnWrap">
-      <button aria-label="重新开始" title="重新开始 R" id="restart">重开</button>
+      <button id="checkpoint" aria-label="回到检查点"><span>回到</span>检查点<kbd></kbd></button>
+      <button id="restart" aria-label="重新开始">重开<kbd></kbd></button>
       <button aria-label="暂停" title="暂停 Esc" id="pauseBtn">暂停</button>
     </div>
     <div id="touch" class="padArea" hidden>

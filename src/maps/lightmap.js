@@ -58,7 +58,7 @@ export class LightAtlas {
     const st=[u0,v0,u1,v0,u1,v1,u0,v1];
     for(let j=0;j<8;j++)batch.uv[i+j]=st[j];
     const lamps=this.lights.filter(l=>l.x>x0-11&&l.x<x1+11&&l.z>z0-11&&l.z<z1+11&&l.y>y0-8&&l.y<y1+11);
-    const hood=solids.filter(b=>b!==o&&(!b.beforeBell||o.beforeBell)&&
+    const hood=solids.filter(b=>b!==o&&
       b.x1>x0-2.8&&b.x0<x1+2.8&&b.z1>z0-2.8&&b.z0<z1+2.8&&
       b.top>y0-2.8&&b.base<y1+2.8&&
       (nx>0?b.x1-A[0]:b.x0-A[0])*nx+(ny>0?b.top-A[1]:b.base-A[1])*ny+(nz>0?b.z1-A[2]:b.z0-A[2])*nz>.015);

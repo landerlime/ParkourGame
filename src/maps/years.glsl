@@ -35,7 +35,7 @@ void main(){
   float grainy=noise.g*.18+noise.b*.12;
   float tone=texture2D(grain,uv*.027).r;
   float sky=irradianceAt(P+n*.8).r;
-  float shadow=sunTest(P,n),diffuse=shadow*sat(dot(directLight,n));
+  float shadow=sunTest(P,n,sky),diffuse=shadow*sat(dot(directLight,n));
   float spec=pow(sat(dot(ref,directLight)),56.)*shadow;
   float wet=0.;
   #ifdef MONUMENT
@@ -134,5 +134,5 @@ void main(){
     c*=1.-.48*exp(-64.*min(dot(a,a),dot(b,b)));
   }
   c=mix(c,fog,1.-exp(-max(.0,dist-2.6)*mist));
-  gl_FragColor=vec4(c+.016*(hash21(gl_FragCoord.xy)-.5),1.);
+  gl_FragColor=vec4(nearFade(c,ray,dist)+.016*(hash21(gl_FragCoord.xy)-.5),1.);
 }

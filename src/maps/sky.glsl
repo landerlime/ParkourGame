@@ -7,6 +7,10 @@ float banks(vec2 uv){
   return .58*a.r+.195*b.r+.125*c.r+.06*a.g+.04*b.g;
 }
 void main(){
+  if(quality<-.5){
+    gl_FragColor=vec4(nearSky(normalize(skyRay)),1.);
+    return;
+  }
   vec3 r=normalize(skyRay);
   float h=max(0.,r.y);
   vec3 sun=normalize(directLight);

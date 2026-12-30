@@ -174,7 +174,7 @@ void main(){
   if(k==21||k==22||k==23||k==19){
     if(k==22)c*=1.27-.179*joint(uv*67.,.13);
     if(k==23)c*=1.36-.24*smoothstep(.31,.54,length(st-.5));
-    gl_FragColor=vec4(c,1.);return;
+    gl_FragColor=vec4(nearFade(c,ray,dist),1.);return;
   }
   // OUTDOORS
   // SUMMER
@@ -191,5 +191,5 @@ void main(){
     float nearFoot=min(dot(a,a),dot(b,b));
     c*=1.-.21*exp(-nearFoot*45.)-.35*exp(-nearFoot*154.);
   }
-  gl_FragColor=vec4(finishPrint(c),1.);
+  gl_FragColor=vec4(nearFade(finishPrint(c),ray,dist),1.);
 }

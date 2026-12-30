@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {RANK_MAPS,boardFor,encodeTimes,decodeTimes,mergeTimes,scoreFor} from '../src/rank-score.js';
+import {RANK_MAPS,ENTRY_SCORE,boardFor,encodeTimes,decodeTimes,mergeTimes,passedPercent,scoreFor} from '../src/rank-score.js';
+
+test('the entry marker ranks below every valid time and cannot be saved as a time',()=>{
+  assert.equal(ENTRY_SCORE,-16_777_216);
+  assert.ok(scoreFor(1,{strand:1_999_999})>ENTRY_SCORE);
+  assert.equal(scoreFor(5,{nap:-ENTRY_SCORE}),null);
+});
+
+test('the comparison uses all entrants, excludes the runner and handles stale counts',()=>{
+  assert.equal(passedPercent(176,12580),'98.6%');
+  assert.equal(passedPercent(1,10),'90%');
+  assert.equal(passedPercent(10,10),'0%');
+  assert.equal(passedPercent(1,10000),'>99.9%');
+  assert.equal(passedPercent(9999,10000),'<0.1%');
+  for(const pair of [[1,null],[1,0],[3,2],[0,2],[null,10],[1.5,7],[1,2.5]])
+    assert.equal(passedPercent(...pair),null);
+});
 
 test('board assignments and note order are independent of map selection order',()=>{
   assert.ok(Object.isFrozen(RANK_MAPS));

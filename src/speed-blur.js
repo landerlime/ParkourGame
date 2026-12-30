@@ -182,6 +182,10 @@ export class SpeedLens {
     finally{renderer.autoClear=auto}
   }
   draw(renderer,camera,p,dt,disabled){
+    if(disabled&&this.uniforms.frame.value){
+      this.uniforms.frame.value.dispose();
+      this.uniforms.frame.value=null;
+    }
     if(disabled||this.reduced.matches||p.complete||p.respawning||p.started===false){
       this.amount=0;
       return;

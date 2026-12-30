@@ -10,8 +10,7 @@ export const afterStages=[
 ];
 export const afterGoal=[79,14+sillHeight,40,1.38];
 
-// The return lane crosses the west wall above the grass. Leave a
-// permanent opening for it, including headroom for the high wall kicks.
+// Both the return lane and the high classroom window are always open.
 function pitchWall({box}){
   const section=(a,b,base=-24,top=64)=>
     box('pitch-wall',135,136,a,b,base,top,'concrete');
@@ -22,16 +21,6 @@ function pitchWall({box}){
   section(54.5,64.6,-24,sillHeight);
   section(54.5,64.6,sillHeight+13);
   section(64.6,87);
-
-  // Only the classroom gate moves. The bars are actual solids with gaps
-  // narrower than the runner, so the first transfer is visible at all times.
-  section(63.6,64.6,sillHeight+7,sillHeight+13).beforeBell=true;
-  const gate=(a,b,c,d,y,h)=>{box('bell-gate',a,b,c,d,y,h,'metal').beforeBell=true};
-  for(let i=1;i<17;i++){
-    const z=54.5+9.1*i/17;
-    gate(135.4,135.48,z-.04,z+.04,sillHeight,sillHeight+13);
-  }
-  for(const h of [.1,1.05,4.8,8.9,12.8])gate(135.48,135.56,54.5,63.6,sillHeight+h,sillHeight+h+.1);
 }
 
 // Join the pitch wall at x=136. The wing runs beyond the last approach
