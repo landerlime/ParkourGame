@@ -5,7 +5,8 @@ import {edgePower} from './speed-meter.js';
 const reach=130; // 13% of the shorter side, shared by the mask and the lens.
 const shockSeconds=.75;
 
-const glowWidth=.028; // fraction of the short side, measured in from each edge
+const glowWidth=.07; // fraction of the short side, measured in from each edge
+const glowOpacity=.24;
 
 // The existing eight triangles provide a continuous gradient, including
 // the corners. Use just their outer strip, with no streaks or frame copy.
@@ -174,7 +175,7 @@ export class SpeedLens {
     band.value.set(size/w,size/h);
     const {smoothstep}=THREE.MathUtils;
     const fade=smoothstep(this.shock,0,.24)*(1-smoothstep(this.shock,.24,1));
-    strength.value=fade*(this.reduced.matches?.065:.13);
+    strength.value=fade*glowOpacity*(this.reduced.matches?.5:1);
     const auto=renderer.autoClear;
     renderer.autoClear=false;
     try{renderer.render(mesh,camera)}

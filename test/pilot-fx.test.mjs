@@ -43,7 +43,7 @@ test('falling, restarting and a finish clear the wave, and a short dip cannot ov
   }
 });
 
-test('the pilot glow stays in the outer 2.8% of the short side with a soft fade and no frame copy',()=>{
+test('the pilot glow stays in the outer 7% of the short side with a soft fade and no frame copy',()=>{
   const reduced={matches:false},lens=new SpeedLens(reduced);
   let renders=0;
   const renderer={autoClear:true,domElement:{width:844,height:390},render(mesh){
@@ -53,10 +53,10 @@ test('the pilot glow stays in the outer 2.8% of the short side with a soft fade 
     assert.equal(mesh.material.transparent,true);
     const {width,height}=this.domElement;
     const {band,strength}=mesh.material.uniforms;
-    const widthPx=Math.min(width,height)*.028;
+    const widthPx=Math.min(width,height)*.07;
     assert.ok(Math.abs(band.value.x*width/2-widthPx)<1e-6);
     assert.ok(Math.abs(band.value.y*height/2-widthPx)<1e-6);
-    assert.ok(strength.value>=0&&strength.value<=.13);
+    assert.ok(strength.value>=0&&strength.value<=.24);
   }};
   lens.drawShock(renderer,null);
   assert.equal(renders,0);
@@ -69,12 +69,12 @@ test('the pilot glow stays in the outer 2.8% of the short side with a soft fade 
   p.time=1.18;
   lens.tickPilot(p);
   lens.drawShock(renderer,null);
-  assert.ok(Math.abs(level.value-.13)<1e-6);
+  assert.ok(Math.abs(level.value-.24)<1e-6);
   reduced.matches=true;
   renderer.domElement={width:390,height:844};
   lens.drawShock(renderer,null);
   assert.equal(lens.glow,mesh);
-  assert.ok(Math.abs(level.value-.065)<1e-6);
+  assert.ok(Math.abs(level.value-.12)<1e-6);
   p.time=1.66;
   lens.tickPilot(p);
   lens.drawShock(renderer,null);
