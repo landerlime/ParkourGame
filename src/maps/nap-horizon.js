@@ -4,7 +4,8 @@ import {bevel} from '../facets.js';
 // palette. The grille skin opts them out of the generic atlas wall batch.
 export function horizon(g){
   const ivory=0xe7debb,rail=0x446865;
-  function shell(id,x0,x1,z0,z1,base,top,color,kind=35){
+  // Plain background paint skips the weathering scans used on nearby props.
+  function shell(id,x0,x1,z0,z1,base,top,color,kind=28){
     const o=g.box('horizon-'+id,x0,x1,z0,z1,base,top,'grille');
     o.exterior={color,kind};
     return o;
@@ -23,6 +24,7 @@ export function horizon(g){
     const planes=points.map((p,i)=>bevel({},...p,...points[(i+1)%points.length],x,z).cut);
     o.cut={points,planes,ix:0,iz:0};
     o.faces=planes.map(cut=>({...o,cut}));
+    return o;
   }
 
   // Wide grass steps preserve the round silhouette. Every rim, the
@@ -41,7 +43,7 @@ export function horizon(g){
     box('door',x-.93*s,y+1.94*s,z+.95*s,.16*s,3.9*s,1.9*s,0xba4b38);
   }
   for(const args of [[-59,1,24,24,31],[-38,-7,109,23,22],[46,11,184,34,29],
-      [171,7,191,47,23],[245,8,141,23,26],[278,18,48,24,40],
+      [245,8,141,23,26],
       [174,-3,-50,40,32],[77,1,-52,31,24],[-31,-9,-51,39,32]])island(...args);
 
   function wing(x,y,z,w,stories,turn=false){
@@ -80,10 +82,14 @@ export function horizon(g){
         box('tie',x+s,y+i*7,z,.29,.31,4.5,ivory);
       }
     }
-    for(const [r,low,high,c] of [[3.4,24,25,0xc8c6ad],[4.4,25,26,0xc8c6ad],
+    const tiers=[[3.4,24,25,0xc8c6ad],[4.4,25,26,0xc8c6ad],
       [5.4,26,30,ivory],[5.4,30,31,0xa65242],[5.4,31,32,ivory],
-      [5.4,32,32.4,rail],[3.2,32.4,33,rail]]){
-      drum('tank',x,z,r,r,y+low,y+high,c);
+      [5.4,32,32.4,rail],[3.2,32.4,33,rail]];
+    for(const [i,[r,low,high,c]] of tiers.entries()){
+      const {exterior}=drum('tank',x,z,r,r,y+low,y+high,c);
+      // Only a change in radius exposes a horizontal lip between tiers.
+      exterior.bottom=r>(tiers[i-1]?.[0]??0);
+      exterior.lid=r>(tiers[i+1]?.[0]??0);
     }
   }
 }

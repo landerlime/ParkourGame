@@ -14,7 +14,8 @@ export const mallStages=[
   stage(97.2,14,-39.5,0,'双层卷闸'),
   stage(91,14,28,west,'午夜录像厅')
 ];
-export const mallGoal=[20,14,15,2.1];
+const theatreFloor=14,theatreCeiling=20.24;
+export const mallGoal=[20,theatreFloor,15,2.1,theatreCeiling-theatreFloor];
 
 // A short sequence teaches the split and the landing. The long one uses
 // both sides of the upper bridge. Each fin ends before the next one starts.
@@ -121,7 +122,7 @@ export function mall(g){
   box('booth-sill',16,30.24,21,21.75,8,14.6,'wood');
   box('booth-header',16,30.24,21,21.75,17.96,22,'sign');
   for(const [x0,x1] of [[16,18.92],[21.08,30.24]])box('booth-jamb',x0,x1,21,21.75,14.6,17.96,'shutter');
-  deck('theatre',16,26,11,18.58,14,.8,'marble');
+  deck('theatre',16,26,11,18.58,theatreFloor,.8,'marble');
   shopfronts(g);
 }
 
@@ -231,8 +232,8 @@ function shopfronts(g){
   box('booth-back',15.45,16,10.54,32.65,8,22,'wood');
   box('booth-return',26,26.65,10.54,21,8,22,'wood');
   box('booth-dark',16,26,10.54,11,8,22,'dark');
-  box('booth-ceiling',16,26,11,21,20.24,20.9,'ceiling');
+  box('booth-ceiling',16,26,11,21,theatreCeiling,20.9,'ceiling');
   box('booth-eave',16,30.24,21.75,24,21.4,22,'ceiling');
   sign(20,18.97,21.75,south,1.27,'录像厅');
-  light(21,20.24,17,0,.85);
+  light(21,theatreCeiling,17,0,.85);
 }

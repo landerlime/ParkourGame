@@ -38,7 +38,7 @@ void main(){
     // the cloud sheet. The lower cloud bank continues under the school.
     vec2 p=r.xz/(h+.21)*.116+vec2(time*.00048,.197);
     float f=banks(p);
-    float detail=banks(p*2.02+vec2(f*.26,.1));
+    float detail=quality>.5?banks(p*2.02+vec2(f*.26,.1)):f;
     float depth=smoothstep(-.16,.27,(f-.45)*.74+(detail-.46)*.41);
     vec3 cloud=mix(vec3(.573,.678,.727),vec3(.901,.941,.931),depth);
     vec3 horizonCol=vec3(.762,.875,.901);

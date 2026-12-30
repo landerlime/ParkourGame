@@ -1,4 +1,5 @@
 import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {build,transform} from 'esbuild';
 import {readFile,mkdir,writeFile,rm} from 'node:fs/promises';
 import {zipSync,strToU8,unzipSync} from 'fflate';
@@ -12,17 +13,19 @@ const options=(dev,web)=>({
     '.bin':web?'file':'binary','.webp':web?'file':'dataurl','.woff2':'dataurl'},
   define:{__STRAND_CRY__:JSON.stringify(existsSync('assets/strand-cry.wav')),__DEV__:JSON.stringify(dev),__WEB__:JSON.stringify(web)}
 });
-async function page(){
+async function page(web=false){
   const [template,css,three,fflate,digits]=await Promise.all([
     readFile('src/page.html','utf8'),readFile('src/style.css','utf8'),
     readFile('node_modules/three/LICENSE','utf8'),readFile('node_modules/fflate/LICENSE','utf8'),
-    readFile('assets/relay-display.woff2','base64')
+    readFile('assets/relay-display.woff2')
   ]);
   const license='/*! Three.js\n'+three+'\nfflate\n'+fflate+'\n*/\n';
-  const style=css.replace('../assets/relay-display.woff2','data:font/woff2;base64,'+digits);
+  // Keep the Web entry small. Only the helmet uses the display font.
+  const font=web?'media/relay-display-'+createHash('sha256').update(digits).digest('hex').slice(0,8).toUpperCase()+'.woff2':null;
+  const style=css.replace('../assets/relay-display.woff2',font?'./'+font:'data:font/woff2;base64,'+digits.toString('base64'));
   const {code}=await transform(style,{loader:'css',minifyWhitespace:true,charset:'utf8'});
   const html=template.replace(/^[ \t]+(?=<)/gm,'').replace('/*STYLE*/',()=>code);
-  return {html,license};
+  return {html,license,font,digits};
 }
 
 // Load the SDK in the Toy package's head without blocking the game.
@@ -67,9 +70,13 @@ export async function bundle(dev=false){
   return (await compileGame(dev)).offline;
 }
 export async function toyBundle(){
-  const {offline,template,game}=await compileGame(false);
+  const [{offline,template,game},startup]=await Promise.all([
+    compileGame(false),
+    build({...options(false,false),entryPoints:['src/toy-start.js'],format:'iife'})
+  ]);
   const file=path.basename(game.path);
-  const index=withEntry(template,'<script id="game" defer src="./'+file+'"></script>');
+  const early=startup.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
+  const index=withEntry(template,'<script>'+early+'</script><script id="game" defer src="./'+file+'"></script>');
   if(index.length>1_000_000)throw Error('Toy index.html exceeds the 1 MB entry limit');
   return {offline,files:{'index.html':index,[file]:game.contents}};
 }
@@ -78,12 +85,12 @@ export async function toyBundle(){
 // Only the HTML entry point needs revalidation after a new release.
 export async function webBundle(dev=false){
   const outdir='dist/web';
-  const [{html,license},compiled]=await Promise.all([page(),build({
+  const [{html,license,font,digits},compiled]=await Promise.all([page(true),build({
     ...options(dev,true),entryPoints:{game:'src/main.js',baker:'src/bake-worker.js'},
     format:'esm',splitting:true,outdir,entryNames:'[name]-[hash]',chunkNames:'[name]-[hash]',
     assetNames:'media/[name]-[hash]'
   })]);
-  const files={};
+  const files={[font]:digits};
   for(const output of compiled.outputFiles)files[path.relative(outdir,output.path)]=output.contents;
   const entry=name=>Object.keys(files).find(k=>k.startsWith(name+'-')&&k.endsWith('.js'));
   const script='<script id="game" type="module" src="./'+entry('game')+'" data-worker="./'+entry('baker')+'"></script>';

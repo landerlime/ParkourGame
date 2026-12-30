@@ -1,6 +1,6 @@
 // The game can stay landscape inside a portrait WebView, including when
 // orientation lock or an embedded player prevents the OS from rotating.
-export const viewport={
+export let viewport={
   sideways:false,
   get width(){return this.sideways?innerHeight:innerWidth},
   get height(){return this.sideways?innerWidth:innerHeight},
@@ -50,11 +50,21 @@ function dragSidewaysRange(e){
 }
 const clampRange=t=>Math.max(0,Math.min(1,t));
 
+// Install before loading the first scene. Controls and WebGL attach later,
+// so the loading screen uses the same orientation as the first game frame.
 export function bindViewport(button,controls,resize){
-  let landscape=false;
+  // The Toy entry can run while the main script is downloading. Reuse its
+  // live coordinate space and handlers across the two script bundles.
+  if(button.gameDisplay){
+    viewport=button.gameDisplay.viewport;
+    return button.gameDisplay;
+  }
+  let landscape=false,width,height;
   const normal=document.getElementById('normalStyle');
   const rotated=document.getElementById('sidewaysStyle');
   function update(){
+    width=innerWidth;
+    height=innerHeight;
     const sideways=landscape&&innerHeight>innerWidth;
     if(sideways){
       if(!rotated.textContent)rotated.textContent=sidewaysStyle(normal.textContent);
@@ -63,20 +73,38 @@ export function bindViewport(button,controls,resize){
       style.setProperty('--vh',innerWidth/100+'px');
     }
     if(viewport.sideways!==sideways){
-      controls.clear();
+      controls?.clear();
       viewport.sideways=sideways;
       document.body.classList.toggle('sideways',sideways);
       normal.media=sideways?'not all':'all';
       rotated.media=sideways?'all':'not all';
     }
-    resize();
+    resize?.();
   }
-  button.hidden=!controls.touch;
+  const display={
+    viewport,
+    attach(input,draw){
+      controls=input;
+      resize=draw;
+      button.hidden=!input.touch&&!landscape;
+    },
+    setLandscape(value){
+      landscape=value;
+      button.hidden=false;
+      button.textContent=landscape?'退出横屏':'横屏游玩';
+      update();
+    },
+    // Some WebViews update the inner bounds without a window resize event.
+    sync(){
+      if(width!==innerWidth||height!==innerHeight)update();
+    }
+  };
+  if(controls)display.attach(controls,resize);
   button.onclick=()=>{
-    landscape=!landscape;
-    button.textContent=landscape?'退出横屏':'横屏游玩';
-    update();
+    display.setLandscape(!landscape);
+    display.onToggle?.(landscape);
   };
   window.addEventListener('resize',update);
   window.addEventListener('pointerdown',dragSidewaysRange);
+  return display;
 }

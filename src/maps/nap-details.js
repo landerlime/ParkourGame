@@ -1,6 +1,7 @@
 import {corridor} from './nap-veranda.js';
-import {tree} from './nap-trees.js';
+import {tree as camphor} from './nap-trees.js';
 import {facades} from './nap-facades.js';
+import {finishYaw} from './nap-after.js';
 import {desks} from './nap-fixtures.js';
 import {schoolName,summer} from './nap-summer.js';
 import {chapter,solids} from '../level.js';
@@ -230,9 +231,11 @@ function dismissal({child,box,pane,text,line,face,rng}){
 }
 
 function yard({child,rng,face,box}){
-  dismissal(child(...chapter.gate.slice(0,3),west));
+  dismissal(child(...chapter.gate.slice(0,3),finishYaw));
   for(const o of solids)if(o.id==='drawer'){
-    const m=child(o.x1,o.base,o.z,west);
+    // The near edge of the tilted desk carries its books and handle.
+    const [,a,b]=o.cut.points;
+    const m=child((a[0]+b[0])/2,o.base,(a[1]+b[1])/2,finishYaw);
     m.pane(0,.278,-.008,1.952,.371,0x16292a);
     for(let i=0;i<3;i++){
       const w=.895-i*.082;
@@ -253,6 +256,7 @@ function yard({child,rng,face,box}){
   }
   schoolBlock(child(17,-3,55,east));
   soccer(child(155.5,4,59.5));
+  const tree=m=>camphor(m,true);
   for(let i=0;i<8;i++){
     const scale=i>=2&&i<=5?1.22+rng()*.17:1.35+rng()*.42;
     tree(child(12.8+(i%2)*1.9,-3,28.6+i*8.1,0,scale));
@@ -281,14 +285,15 @@ function yard({child,rng,face,box}){
     box(0,3.29,-.11,gate?2.22:5.38,1.24,.17,gate?0x9c372e:0x296157);
     text(gate?'午休':'保持安静',0,3.29,-.201,gate?1.8:4.28,.92,paper);
   }
-  // Tufts are restricted to the visible grass faces. No change to geometry
-  // used by the physics probes, including the narrow runway immediately east.
+  // Sample the two edges of the turf so tufts stay on the turned landing.
   for(const o of solids)if(o.skin==='grass'){
-    const n=Math.min(o.id==='schoolyard'?650:540,Math.round(o.width*o.depth*4));
+    const [a,b,,d]=o.cut?.points??[[o.x0,o.z0],[o.x1,o.z0],[o.x1,o.z1],[o.x0,o.z1]];
+    const ux=b[0]-a[0],uz=b[1]-a[1],vx=d[0]-a[0],vz=d[1]-a[1];
+    const n=Math.min(o.id==='schoolyard'?160:80,Math.round(Math.abs(ux*vz-uz*vx)*.65));
     for(let i=0;i<n;i++){
-      const x=o.x0+o.width*rng(),z=o.z0+o.depth*rng(),y=o.top;
+      const u=rng(),v=rng(),x=a[0]+ux*u+vx*v,z=a[1]+uz*u+vz*v,y=o.top;
       const h=.03+rng()*.086;
-      for(let j=0;j<3;j++){
+      for(let j=0;j<2;j++){
         const a=rng()*6.28,c=cos(a)*.013,s=sin(a)*.013;
         face([[x-c,y-.007,z-s],[x+c,y-.007,z+s],[x+s*3,y+h,z-c*3]],tint(0x889d59,.78+.39*rng()),[x,y-.03,z]);
       }
@@ -300,41 +305,59 @@ export function school(campus){
   yard(campus);summer(campus);facades(campus);corridor(campus);
 }
 
-// Distant architecture uses the same playable solids for the silhouettes,
-// the tops you can land on, and the wall planes between those tops.
-export function surroundings(b){
-  for(const o of solids){
-    if(!o.exterior)continue;
-    const {x,z,width,depth,base,top}=o,{color,kind}=o.exterior;
-    const center=[x,(base+top)/2,z];
-    if(!o.cut){
-      b.box(...center,width,top-base,depth,color,kind);
-      continue;
+// Reuse the collision outline. Grass terraces only narrow upwards, so
+// every bottom is buried in another tier or below the cloud floor.
+export function exterior(b,o){
+  const {x,z,x0,x1,z0,z1,width,depth,base,top}=o;
+  const {color,kind,lid=true,bottom=false}=o.exterior;
+  const center=[x,(base+top)/2,z];
+  if(o.cut){
+    const {points}=o.cut;
+    // Keep the sharp edges of the gate and the underside of its lintel.
+    if(points.length===4&&lid&&bottom){
+      b.hexa([base,top].flatMap(y=>points.map(([u,v])=>[u,y,v])),color,kind);
+      return;
     }
-    const cap=o.cut.points.map(([a,t])=>[a,top,t]);
-    const foot=o.cut.points.map(([a,t])=>[a,base,t]);
-    for(let i=0;i<cap.length;i++){
-      const j=(i+1)%cap.length;
-      b.face([cap[i],cap[j],foot[j],foot[i]],color,kind,center);
-      b.face([[x,top,z],cap[i],cap[j]],color,kind,center);
-      if(base>-30)b.face([[x,base,z],foot[i],foot[j]],color,kind,center);
+    b.sides(points,base,top,color,kind);
+    // Start at the centre so triangles span one radius at most. A fan
+    // from an edge would put most of the terrace in the wide tile.
+    const cap=y=>{
+      const ring=points.map(([u,v])=>[u,y,v]);
+      const fan=[[x,y,z],...ring,ring[0]];
+      b.face(fan,color,kind,center,new Float32Array(fan.length*2));
+    };
+    if(lid)cap(top);
+    if(bottom)cap(base);
+  }else if(o.id==='horizon-post'||o.id==='horizon-column'){
+    // Roof posts meet the handrail. The taller columns have an exposed
+    // underside, but their tops are inside the same roof slab.
+    b.sides([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],base,top,color,kind);
+    if(o.id==='horizon-column'){
+      b.face([[x0,base,z0],[x1,base,z0],[x1,base,z1],[x0,base,z1]],color,kind,center);
     }
+  }else{
+    b.box(...center,width,top-base,depth,color,kind);
   }
+}
+
+export function surroundings(b){
+  for(const o of solids)if(o.exterior)exterior(b,o);
 
   // Strings disappear into the cloud deck. Their vertical displacement
   // follows the same slow wind as the gas bags in the vertex shader.
   for(const [x,y,z,r] of [[-23,8,29,1.14],
     [33,21,136,1.6],[124,25,136,2.1],[198,27,126,1.31],[236,32,28,1.85],
     [112,16,68,.5],[20,15,51,.86],[75,21,69,1.3]]){
+    const slices=12,rows=6;
     const balloon=(i,j)=>{
-      const v=Math.PI*(j/10-.5),a=i*Math.PI/10;
+      const v=Math.PI*(j/rows-.5),a=i*Math.PI*2/slices;
       const width=r*Math.cos(v)*(1+.19*Math.sin(v));
       return [x+Math.sin(a)*width,y+1.23*r*Math.sin(v),z+Math.cos(a)*width];
     };
-    for(let i=0;i<20;i++)for(let j=0;j<10;j++){
+    for(let i=0;i<slices;i++)for(let j=0;j<rows;j++){
       const p=[balloon(i,j),balloon(i+1,j),balloon(i+1,j+1),balloon(i,j+1)];
       if(j===0)p.shift();
-      if(j===9)p.pop();
+      if(j===rows-1)p.pop();
       b.face(p,0xd72f21,34,[x,y,z]);
     }
     let a=[x,y-1.2*r,z];

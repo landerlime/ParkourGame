@@ -4,6 +4,7 @@ import {Helmet} from './helmet.js';
 // Listen to the simulation's one-shot contacts. A changing speed (including
 // gravity, a slope or a slide) is not by itself a reward.
 const windowSeconds=2.2;
+const paceFloor=.85,paceGrace=.3; // sustained loss breaks a helmet combo
 const shakeSpeed=23; // m/s, displayed as 2300 cm/s
 const edgeStart=1800,edgeMax=2500; // cm/s
 const unit=v=>Math.max(0,Math.min(1,v));
@@ -19,6 +20,7 @@ export class SpeedMeter {
   }
   setHelmet(enabled,$){
     if(!!this.helmet===enabled)return;
+    this.clearChain();
     if(enabled)this.clearPulse($);
     this.helmet=enabled?new Helmet($,edgeStart/100,shakeSpeed):null;
     $('hud').classList.toggle('helmet',enabled);
@@ -34,6 +36,27 @@ export class SpeedMeter {
     this.last=-Infinity;
     this.start=null;
     this.reward=null;
+    this.peakTenths=0;
+    this.slowSince=null;
+    this.recovering=false;
+  }
+  // Sample on physics steps so a short dip or peak is independent of render FPS.
+  // Compare the same tenths the player sees, including the boost on contact.
+  tickChain(p,tenths=Math.round(displaySpeed(p)*10)){
+    if(!this.count)return;
+    if(p.time-this.last>windowSeconds+1e-8||p.ground&&p.speed<.1)return this.clearChain();
+    if(!this.helmet)return;
+    if(this.slowSince!==null&&p.time-this.slowSince>=paceGrace-1e-8)return this.clearChain();
+    if(tenths>=this.peakTenths){
+      this.peakTenths=tenths;
+      this.recovering=false;
+    }
+    if(tenths>this.peakTenths*paceFloor){
+      this.slowSince=null;
+    }else{
+      this.recovering=true;
+      this.slowSince??=p.time;
+    }
   }
   clearPulse($){
     if(!this.active)return;
@@ -52,7 +75,18 @@ export class SpeedMeter {
     if(name!=='wall'&&name!=='jet'&&
        !(p.bonus?.kind==='chain'&&name===(p.bonus.action??'jump')&&p.bonus.at===p.time)&&
        !(name==='vault'&&p.lastVault?.grade==='perfect'))return;
-    this.count=p.time-this.last<=windowSeconds+1e-8?this.count+1:1;
+    const tenths=Math.round(displaySpeed(p)*10);
+    this.tickChain(p,tenths);
+    if(this.helmet){
+      if(!tenths)return;
+      // A slower reward cannot extend the timer or replay the hit animation.
+      if(tenths<this.peakTenths){
+        this.recovering=true;
+        return;
+      }
+      this.peakTenths=tenths;
+    }
+    this.count++;
     this.last=p.time;
     // Snapshot this contact. The simulation retains its previous bonus on
     // vaults and boost pads, neither of which pays a fixed velocity delta.
@@ -78,7 +112,7 @@ export class SpeedMeter {
     const meter=$('speedMeter');
     meter.hidden=!settings.speedometer;
     if(meter.hidden&&!this.helmet){this.reset();return}
-    if(this.last!==-Infinity&&(p.time-this.last>windowSeconds||p.ground&&p.speed<.1))this.clearChain();
+    this.tickChain(p,Math.round(speed*10));
     // Animation uses play time, so opening the pause menu freezes the pulse.
     if(this.last!==-Infinity&&this.start===null)this.start=p.time;
     if(this.helmet){

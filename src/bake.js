@@ -16,7 +16,10 @@ export async function bakeScene({map,layouts,noise,near},progress,local=false){
     const g=batch.geometry(),{center,radius}=g.boundingSphere;
     const attributes=Object.entries(g.attributes).map(([key,a])=>[key,a.array,a.itemSize]);
     const raw={name,attributes,index:g.index.array,center:center.toArray(),radius};
-    if(near)packTiles(raw);
+    // The long campus sightlines use 84 m regions, with 28 m tiles
+    // sharing the same buffers for the shortest draw distance.
+    if(id==='nap'&&name==='Fixtures')packTiles(raw,3);
+    else if(near)packTiles(raw);
     for(const [,array] of raw.attributes)keep(array);
     keep(raw.index);
     return raw;

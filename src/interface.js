@@ -6,6 +6,7 @@ import {clockIcon} from './unlock-view.js';
 import {layoutEditor} from './touch-layout.js';
 import {keyLabel} from './key-bindings.js';
 import {keyEditor,bindKeyEditor} from './key-editor.js';
+import {bindClimbSettings} from './climb-settings.js';
 import {moveModes} from './touch-movement.js';
 import {canEquip,skinNames} from './skins.js';
 export const $=id=>document.getElementById(id);
@@ -111,6 +112,24 @@ export function updateSkinOption(page){
   }
   select.value=page.activeSkin;
 }
+const qualityOptions=level=>[[-1,'超流畅'],[0,'流畅'],[1,'均衡'],[2,'精细']].map(([i,text])=>`<option value="${i}" ${level===i?'selected':''}>${text}</option>`).join('');
+
+export function updateHomeQuality(level){
+  const select=$('homeQuality');
+  select.value=String(level);
+  $('qualityMenu').querySelector('span').textContent=select.selectedOptions[0].textContent;
+}
+
+export function bindHomeQuality(page){
+  const select=$('homeQuality');
+  select.innerHTML=qualityOptions(page.settings.quality);
+  updateHomeQuality(page.settings.quality);
+  $('qualityMenu').hidden=false;
+  select.onchange=()=>page.set('quality',Number(select.value));
+  // Navigation keys belong to the picker while it has keyboard focus.
+  select.onkeydown=e=>e.stopPropagation();
+}
+
 export function displayModal(page,type){
   const s=page.settings,p=page.player;
   page.refreshRanks=null;
@@ -120,13 +139,14 @@ export function displayModal(page,type){
     content=`<label class="setting"><span>角色皮肤</span><select name="skin">
       ${Object.entries(skinNames).map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}
     </select></label>`+
-      `<label class="setting"><span>画质</span><select name="quality">${[[-1,'超流畅'],[0,'流畅'],[1,'均衡'],[2,'精细']].map(([i,text])=>`<option value="${i}" ${s.quality===i?'selected':''}>${text}</option>`).join('')}</select></label>`+
+      `<label class="setting"><span>画质</span><select name="quality">${qualityOptions(s.quality)}</select></label>`+
       (page.controls.touch?touchSettings(s,page.haptics.supported):range('sens',s.sens,.25,3,.05))+
+      toggle('wallAlign',s.wallAlign)+'<section id="climbSetting" aria-label="垂直攀爬触发角度"></section>'+
       range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+
       `<div class="scoreCredit">${score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
-      toggle('wallAlign',s.wallAlign)+toggle('crosshair',s.crosshair)+
+      toggle('crosshair',s.crosshair)+
       `<label class="setting"><span>准星颜色</span><input type="color" name="crosshairColor" value="${s.crosshairColor}"></label>`+
       ['speedometer','speedBlur','limbs','ghost','invert'].map(k=>toggle(k,s[k])).join('')+
       `<div class="actionRow">${minor('defaults','恢复默认')}${primary('close','完成')}</div>`;
@@ -137,7 +157,10 @@ export function displayModal(page,type){
   } else if(type==='pause'){
     const shortcut=id=>page.controls.touch?'':keyLabel(page.bindings[id]);
     title='已暂停';
-    if(chapter.stages)title=chapter.stages[p.cp].name+'　'+(p.cp+1)+' / '+chapter.stages.length;
+    if(chapter.stages){
+      const name=chapter.stages[p.cp].name;
+      title=(name?name+'　':'')+(p.cp+1)+' / '+chapter.stages.length;
+    }
     content=primary('resume','继续')
       +line('checkpoint','回到检查点',shortcut('checkpoint'))
       +line('restart','重新开始',shortcut('restart'))+line('help','操作按键','')+line('options','游戏设置','')+minor('menu','返回主菜单');
@@ -200,6 +223,7 @@ export function displayModal(page,type){
         page.set(el.name,value);
       });
     }
+    bindClimbSettings($('climbSetting'),page);
   }
   if(type==='help'){
     bindKeyEditor($('content'),page);

@@ -99,8 +99,9 @@ export class Ghost {
     const t=p.time*rate;
     this.pivot.visible=false;
     if(!show || !samples?.length || t+1>=samples.length)return;
-    // Don't lead a slower runner out over a bridge that hasn't appeared yet.
-    if(p.cp<chapter.bellAt&&p.time>=run.splits?.[chapter.bellAt])return;
+    // A direct school gate finish has no classroom split.
+    const bell=run.splits?.[chapter.bellAt];
+    if(p.cp<chapter.bellAt&&bell!=null&&p.time>=bell)return;
     const i=Math.floor(t), A=samples[i], B=samples[i+1];
     if(!A||!B||A[7]||B[7]||(A[8]||0)!==(p.lap||0)*100||(B[8]||0)!==(A[8]||0))return;
     const get=k=>(A[k]+(B[k]-A[k])*(t-i))*.01;

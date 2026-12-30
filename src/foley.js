@@ -351,7 +351,7 @@ export class Foley {
   }
   boom(){
     if(!this.pilot)return;
-    const blast=this.blast=this.play('pilotBoom',.31);
+    const blast=this.blast=this.play('pilotBoom',.39);
     if(blast)blast.source.onended=()=>{if(this.blast===blast)this.blast=null};
   }
   climbStep(phase,time){

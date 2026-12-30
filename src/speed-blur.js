@@ -5,8 +5,8 @@ import {edgePower} from './speed-meter.js';
 const reach=130; // 13% of the shorter side, shared by the mask and the lens.
 const shockSeconds=.75;
 
-const glowWidth=.07; // fraction of the short side, measured in from each edge
-const glowOpacity=.24;
+const glowWidth=.08; // fraction of the short side, measured in from each edge
+const glowOpacity=.29;
 
 // The existing eight triangles provide a continuous gradient, including
 // the corners. Use just their outer strip, with no streaks or frame copy.

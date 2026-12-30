@@ -341,7 +341,7 @@ test('running or holding an old jump cannot vault a rail, a fresh press from res
     p.tick({jump:true});
     assert.equal(p.action,'vault');
     run(p,70);
-    assert.ok(p.ground&&p.x>5.1+T.radius);
+    checkRailTop(p);near(p.speed,0);
     assert.equal(events.filter(e=>e==='vault').length,1);
   }
 });
@@ -352,7 +352,7 @@ test('a single tap at the rail or a little before contact vaults once',()=>{
     p.tick({forward:1,jump:true});
     run(p,16,{forward:1});
     assert.equal(p.action,'vault');
-    run(p,50,{forward:1});
+    run(p,80,{forward:1});
     assert.equal(events.filter(e=>e==='vault').length,1);
     assert.ok(!events.includes('bump')&&p.ground&&p.x>5.1+T.radius&&p.speed>9);
   }
@@ -367,6 +367,57 @@ function approachRail(speed,lead){
   return p;
 }
 
+function checkRailTop(p){
+  assert.ok(p.ground&&!p.vault&&p.x>4.4&&p.x<5.1);
+  assert.equal(p.support.id,'bench');
+  near(p.y,.49);near(p.floor,p.y);near(p.vy,0);
+}
+
+test('letting go during a vault or just after planting stops on top until forward resumes',()=>{
+  for(const lead of [0,.03,.06,.105])for(const release of ['early','late','planted']){
+    const p=approachRail(18,lead);
+    const {dur}=p.vault;
+    for(let n=0;n<80&&p.vault;n++){
+      const hold=release==='planted'||release==='late'&&p.vault.time+DT<dur;
+      p.tick({forward:hold?1:0});
+    }
+    checkRailTop(p);
+    const x=p.x;
+    run(p,120);
+    checkRailTop(p);near(p.x,x);near(p.speed,0);
+    assert.equal(p.action,'stand');
+    p.tick({forward:1});
+    assert.ok(p.x>x&&p.speed>0);
+    run(p,60,{forward:1});
+    assert.ok(p.x>5.1+T.radius&&p.ground);
+  }
+});
+
+test('a low wall supports a stationary jump from its top in either direction',()=>{
+  for(const sign of [-1,1]){
+    const p=Object.assign(faceRail(sign>0?4.4-T.radius:5.1+T.radius),{yaw:sign*Math.PI/2,vx:0});
+    p.tick({jump:true,forward:1});
+    run(p,60);
+    checkRailTop(p);
+    p.tick({jump:true});
+    assert.ok(p.vy>0&&!p.ground&&!p.vault);
+    near(p.speed,0);
+  }
+});
+
+test('forward and jump plant on a thin wall just above the graded vault range',()=>{
+  const rail=solids.find(o=>o.id==='bench'),top=rail.top;
+  try{
+    rail.top=rail.base+1.25;
+    const p=faceRail(rail.x0-T.radius);
+    p.tick({forward:1,jump:true});
+    assert.equal(p.action,'mantle');
+    run(p,90);
+    assert.ok(p.ground&&p.support===rail&&p.x>rail.x0&&p.x<rail.x1);
+    near(p.y,rail.top);near(p.speed,0);
+  }finally{rail.top=top}
+});
+
 test('the same rail grades the height of the feet, including on descent',()=>{
   for(const [gap,label] of [[.299,'perfect'],[.301,'normal'],[.609,'normal'],[.611,'miss']]){
     const p=Object.assign(faceRail(4.08),{y:.49-gap,vy:-2,ground:false,coyote:0});
@@ -376,7 +427,7 @@ test('the same rail grades the height of the feet, including on descent',()=>{
   }
 });
 
-test('a perfect vault keeps entry overspeed through the pull, then air decay resumes',()=>{
+test('a perfect vault keeps entry overspeed through the pull onto the rail',()=>{
   for(const speed of [7,T.ground,13,18]){
     const p=approachRail(speed,.105);
     const {m,grade}=p.vault,entry=p.x,start=p.speed;
@@ -388,22 +439,28 @@ test('a perfect vault keeps entry overspeed through the pull, then air decay res
     }
     near(p.x,entry+m);
     near(p.speed,Math.max(start,T.ground));
-    run(p,12,{forward:1});near(p.speed,afterAir(Math.max(start,T.ground),12));
+    checkRailTop(p);
+    checkVaultExit(p,Math.max(start,T.ground));
   }
 });
 
 function checkVaultExit(p,speed){
-  let ticks=0;
-  for(let i=0;i<80&&!p.ground;i++){
-    const pulling=!!p.vault;
+  for(let i=0;i<80&&p.vault;i++){
     p.tick({forward:1});
-    if(!pulling&&!p.ground)ticks++;
-    near(p.speed,afterAir(speed,ticks));
+    near(p.speed,speed);
   }
-  assert.ok(p.ground&&ticks>0);
+  checkRailTop(p);
+  // Running off the top uses normal ground drag, then flight decay.
+  for(let i=0;i<40&&p.ground;i++){
+    p.tick({forward:1});
+    speed=speed<T.ground?Math.min(T.ground,speed+T.acceleration*DT):Math.max(T.ground,speed-T.overspeedDrag*DT);
+    near(p.speed,speed);
+  }
+  assert.ok(!p.ground&&p.x>=5.1+T.radius-.0001);
+  run(p,12,{forward:1});near(p.speed,afterAir(speed,12));
 }
 
-test('ordinary vault stalls briefly with no penalty beyond normal air decay',()=>{
+test('ordinary vault stalls briefly and keeps speed onto the rail',()=>{
   for(const speed of [T.ground,12.6,16]){
     const p=approachRail(speed,.06);
     const entry=p.x,before=p.speed;

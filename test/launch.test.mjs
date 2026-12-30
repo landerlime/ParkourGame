@@ -74,6 +74,17 @@ test('even facing a high wall, W + Space jumps first while Space alone can climb
   }
 });
 
+test('standing climbs respect the ordinary angle even when the transfer angle differs',()=>{
+  for(const side of [-1,1])for(const degrees of [0,18.5,40,45,55]){
+    for(const offset of [degrees,degrees+.1]){
+      const {p}=approach(side,90-offset,.32,0);
+      p.setClimbAngles({climbAngle:degrees});
+      p.tick({jump:true});
+      assert.equal(p.action,offset<=degrees?'climb':'air');
+    }
+  }
+});
+
 test('looking away clears the wall, aiming along it in mid-jump can still plant immediately',()=>{
   for(const side of [-1,1]){
     const {p,events}=approach(side,-38);
@@ -262,7 +273,9 @@ test('a held re-grip after the launch cooldown can cross a seam and turn into a 
     assert.equal(p.wall?.side,side);
     assert.equal(events.filter(k=>k==='wall').length,1);
     p.yaw=side*Math.PI/2;p.tick(forward);
-    assert.ok(p.wall&&!p.scramble);
+    assert.ok(p.scramble?.fromRun&&!p.wall);
+    // Gain enough height to stay airborne during a second release.
+    for(let i=0;i<16;i++)p.tick(forward);
     p.tick({});
     for(let i=0;i<24;i++)p.tick(forward);
     assert.ok(p.scramble);

@@ -149,7 +149,7 @@ test('reversing on a diagonal wall flips the tangent and lean while keeping the 
     p.tick(forward);
     const {wall,bonus}=p;
     assert.equal(wall.body,body);
-    for(const degrees of [90,180,270,360,270,180,90,0]){
+    for(const degrees of [70,110,180,250,290,360,290,250,180,110,70,0]){
       const speed=p.speed;
       p.yaw=yaw+degrees*Math.PI/180;
       p.tick(forward);
@@ -163,6 +163,11 @@ test('reversing on a diagonal wall flips the tangent and lean while keeping the 
         assert.equal(p.wall.side,side*sign);
       }
     }
+    p.yaw=Math.atan2(ix,iz);
+    p.tick(forward);
+    assert.equal(p.scramble?.o,body);
+    assert.equal(p.scramble.run,wall);
+    assert.equal(p.bonus,bonus);
   }
 });
 

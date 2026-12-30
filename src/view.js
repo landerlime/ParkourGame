@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {isStatic,packTiles,Nearby,fadeStart,fadeEnd,tileRange} from './nearby.js';
+import {isStatic,packTiles,tileGeometry,Nearby,fadeStart,fadeEnd,tileRange} from './nearby.js';
 import {viewport} from './viewport.js';
 import { Body } from './body.js';
 import { Ghost } from './ghost.js';
@@ -117,7 +117,7 @@ function lampBatch(points,un){
 function particles(un){
   const g=new THREE.BufferGeometry();
   const p=[],sel=[],rand=random(3184);
-  const count=chapter.finale?4600:1230;
+  const count=chapter.finale?4600:chapter.id==='nap'?600:1230;
   for(let i=0;i<count;i++){
     p.push(rand(),rand(),rand());sel.push(rand());
   }
@@ -204,7 +204,7 @@ export async function loadMaterials(id){
   const jobs=Object.entries(scans||{}).map(async([key,url])=>{
     const tex=await texture(url);
     if(key!=='leaves')tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-    tex.anisotropy=4;
+    tex.anisotropy=id==='nap'?2:4;
     maps[key]=tex;
   });
   if(style.flatWindows)jobs.push(style.flatWindows().then(tex=>{maps.flatWindows=tex}));
@@ -291,7 +291,7 @@ export class View {
     this.backdrop=materials.menu?.(un);
     this.carry?.dispose();this.carry=null;
     if(this.world){
-      const retired=new Set();
+      const retired=new Set([this.surface,this.signMaterial]);
       this.world.traverse(o=>{o.geometry?.dispose();if(o.material)retired.add(o.material)});
       for(const m of retired)m.dispose();
       for(const l of this.layouts)l.atlas?.dispose();
@@ -314,6 +314,12 @@ export class View {
     const material=new THREE.ShaderMaterial({uniforms:un,vertexShader:surfaceVertex,
       fragmentShader:materials.fragment,defines});
     this.surface=material;
+    // Only campus lettering needs alpha cutouts. Keep discard out of the
+    // opaque campus shader so hidden fragments can fail the depth test early.
+    this.signMaterial=chapter.id==='nap'?new THREE.ShaderMaterial({
+      uniforms:un,vertexShader:surfaceVertex,fragmentShader:materials.fragment,
+      defines:{...defines,CAMPUS_SIGN:1}
+    }):material;
     this.summer=materials.toys;
     for(const [key,map] of Object.entries(materials.maps))un[key].value=map;
     this.layouts=[];
@@ -396,7 +402,7 @@ export class View {
       for(const mesh of solids.children)mesh.geometry.dispose();
       solids.clear();
       const add=raw=>{
-        const mesh=meshFrom(raw,this.surface);
+        const mesh=meshFrom(raw,raw.name==='Signage'?this.signMaterial:this.surface);
         solids.add(mesh);
         return mesh;
       };
@@ -406,7 +412,10 @@ export class View {
         l.nearby.update(position);
       }else{
         l.nearby=null;
-        for(const raw of meshes)add(raw);
+        for(const raw of meshes){
+          if(raw.regions)for(const region of raw.regions)add(tileGeometry(raw,region));
+          else add(raw);
+        }
       }
       if(chapter.id!=='shift'){
         const signs=solids.getObjectsByProperty('name','Signage');
@@ -428,7 +437,7 @@ export class View {
     this.mirrorCam??=new THREE.PerspectiveCamera();
     this.mirrorTarget??=new THREE.WebGLRenderTarget(480,270);
     const {mirrorTarget:rt,cam,un,mirrorCam:mirror,ren}=this;
-    const size=(chapter.id==='nap'?[256,384,544]:[320,512,768])[this.level??1],w=Math.min(size,Math.floor(size*cam.aspect)),h=Math.floor(w/cam.aspect);
+    const size=[320,512,768][this.level??1],w=Math.min(size,Math.floor(size*cam.aspect)),h=Math.floor(w/cam.aspect);
     if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
     mirror.copy(cam);
     mirror.position.y=2*elevation-cam.position.y;
@@ -540,7 +549,7 @@ export class View {
     const posed=!home&&!ending&&!reunion&&this.body.prepare(cam,p,dt,settings,un.rain.value,item);
     if(home||reunion||ending)un.leftFoot.value.y=un.rightFoot.value.y=-999;
     if(__DEV__)this.previewFrame?.(dt);
-    if(chapter.id==='nap'||chapter.finale){
+    if(chapter.finale){
       // Only the last flat landing can act as a planar reflector. Grass,
       // steps at other heights and camera dives use the sky probe instead.
       const plane=p.floor;

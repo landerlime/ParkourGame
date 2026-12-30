@@ -17,7 +17,7 @@ export const maps=[
       '走到底右转，沿白线接八跳。想走断墙就提前在白砖平台右转，第二排末端能切回跑道接五跳，也能换边跑完四排，从最后一面墙斜飞到气球之间的窄台。',
       '在黑板前右转。沿直廊走可以穿过讲桌踩课桌。想走近路，出门后从右缘斜跳，沿琴房外的斜墙左右换边，最后一蹬直接飞向草坪。按顺序落到露天教室的草地或课桌上，听到铃声就说明进度已保存。',
       '滑过电铃或从左边绕过。先蹬左墙，再蹬右墙，借窗下正墙蹬回左侧穿窗。连续换墙到红跑道。落到球场后，可以沿北侧斜坡下到草地，再沿小路回到校门。',
-      '上红坡右转，过矮梁后连跳过两张桌面，最后从白砖跳到红门前。也可以从裁判席右前角蹬斜墙，切到弯道内侧连续换墙。'
+      '上红坡右转，滑过矮梁后朝右前方的两张课桌连跳，再从白砖平台跳到红门前。也可以从裁判席右前角蹬斜墙，切到弯道内侧连续换墙。'
     ]},
   {id:'summer',theme:'蝉鸣',number:'叁',
     goal:'梧桐里　·　夏日午后',tip:'',startYaw:Math.PI,
@@ -72,7 +72,7 @@ export async function prepareCourse(id){
   if(id==='strand')Object.assign(m,{gate:data.strandGoal,waterline:data.strandWaterline,checkpoints:data.strandStarts});
   if(id==='nap'||id==='mall'){
     const stages=data[id+'Stages'];
-    Object.assign(m,{stages,gate:data[id+'Goal'],bellAt:data.napBell,
+    Object.assign(m,{stages,gate:data[id+'Goal'],openFinish:true,bellAt:data.napBell,
       marks:[...stages.map((s,i)=>[i,s.name]),[stages.length,id==='nap'?'放学':'录像厅']]});
   }
   if(data.route){
@@ -139,6 +139,13 @@ export function roomDistance(x,z,y=0){
   if(x<76)return 113+(x-17);
   return 254-z;
 }
+export function inStageGoal(map,x,y,z,tolerance=0){
+  const [gx,gy,gz,r,height]=map.gate;
+  if(Math.hypot(x-gx,z-gz)>r+tolerance)return false;
+  if(map.openFinish)return y>=gy-.03-tolerance&&y<gy+height+tolerance;
+  return Math.abs(y-gy)<=.4+tolerance;
+}
+
 export function bearing(map,p){
   if(map.pinwheels){
     let closest=null,dist=Infinity;

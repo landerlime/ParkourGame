@@ -17,7 +17,7 @@ export const napStages=[
   {...stage(108,0,113,right,'半扇校门'),ids:['gate-square','garden-terrace','garden-gate']},
   stage(152,4,113,right,'悬空窗台'),
   stage(192,8,99,back,'倒悬看台'),
-  stage(212,18,54,back,'八跳飞渡'),
+  stage(212,18,54,back,''),
   {...stage(47,4.5,10,left,'无墙教室'),ids:['home-stretch','landing-strip','class-deck']},
   ...afterStages
 ].map(s=>({...s,kill:-25}));
@@ -128,10 +128,7 @@ export function nap(g){
   for(let i=0;i<4;i++)block('screen-'+i,199.8-i*5.5,204-i*5.5,8,9.67,27,'school');
   court('long-track',78.15,181,7,13,18,'track');
   const strip=court('landing-strip',49.22,52.42,9.25,10.75,4.5,'schoolTile');
-  // Allow a diagonal landing from the high wall line to run out onto
-  // the widening deck. Its drawn silhouette is also its collision hull.
-  const apron=court('home-stretch',40.72,strip.x0,6.35,11.5,strip.top,'schoolTile');
-  prism(apron,[[strip.x0,strip.z0],[strip.x0,strip.z1],[apron.x0,apron.z1],[apron.x0,apron.z0]]);
+  court('home-stretch',40.72,strip.x0,strip.z0,strip.z1,strip.top,'schoolTile');
   court('class-deck',33,40.72,6,14,4.5,'schoolTile');
   block('class-wall',33,40.72,5.1,6,7.65);
   block('class-end',32.35,33,5.1,14,8);

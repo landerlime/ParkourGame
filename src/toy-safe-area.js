@@ -4,7 +4,7 @@ const edges={top:'--safeT',right:'--safeR',bottom:'--safeB',left:'--safeL'};
 const installs=new WeakMap();
 const minInterval=250,settle=80,initialWait=200,timeout=4000;
 
-export function installToySafeArea(host){
+export function installToySafeArea(host,display){
   if(!host.toy&&!host.toyReady)return ()=>{};
   if(installs.has(host))return installs.get(host);
   installs.set(host,dispose);
@@ -18,10 +18,14 @@ export function installToySafeArea(host){
   }
   function apply(state){
     const area=state?.safeArea;
-    if(disposed||!area||!Object.keys(edges).every(k=>Number.isFinite(area[k])&&area[k]>=0))return;
-    for(const [k,key] of Object.entries(edges))doc.documentElement.style.setProperty(key,area[k]+'px');
-    applied=true;
-    return true;
+    if(disposed||!state)return;
+    const valid=area&&Object.keys(edges).every(k=>Number.isFinite(area[k])&&area[k]>=0);
+    if(valid){
+      for(const [k,key] of Object.entries(edges))doc.documentElement.style.setProperty(key,area[k]+'px');
+      applied=true;
+    }
+    display?.state(state);
+    return valid;
   }
   function notify(state){
     if(disposed)return;
@@ -97,6 +101,7 @@ export function installToySafeArea(host){
     doc.removeEventListener('visibilitychange',visibility);
     cancel();
     pending=null;
+    display?.dispose();
     if(applied)for(const key of Object.values(edges))doc.documentElement.style.removeProperty(key);
     try{if(typeof off==='function')off()}catch{}
   }
@@ -108,6 +113,8 @@ export function installToySafeArea(host){
     try{off=sdk.onContainerChange?.(notify)}catch(error){
       if(error?.type!=='unsupported')cooldown(error);
     }
+    // Even a synchronous initial notification must precede the mode request.
+    display?.connected(sdk);
     if(typeof sdk.getContainerState!=='function')return;
     host.addEventListener('focus',focus);
     const watching=typeof off==='function';

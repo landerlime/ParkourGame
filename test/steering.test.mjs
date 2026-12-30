@@ -184,6 +184,115 @@ test('release brakes progressively on land and preserves the airborne velocity v
   near(air.speed,tune.ground);
 });
 
+test('a standing jump accepts all eight keyboard directions after takeoff with the same speed and range',()=>{
+  for(const [keys,x,z] of [['W',0,1],['A',-1,0],['S',0,-1],['D',1,0],
+    ['WA',-1,1],['WD',1,1],['SA',-1,-1],['SD',1,-1]]){
+    const p=runner(),startX=p.x,startZ=p.z;
+    const c=keyboard(p);
+    c.jump=true;p.tick(c.read());
+    near(p.speed,0);
+    for(const key of keys)c.keys.add('Key'+key);
+    let peak=0;
+    for(let i=1;i<=100&&!p.ground;i++){
+      p.tick(c.read());
+      peak=Math.max(peak,p.y);
+      if(i<=40)near(p.speed,6*i*DT);
+      assert.ok(p.speed<=2+1e-8);
+    }
+    assert.ok(p.ground);
+    near(peak,tune.jumpHeight,.001);
+    const distance=Math.hypot(p.x-startX,p.z-startZ);
+    assert.ok(distance>.95&&distance<=1.001);
+    near((p.x-startX)/distance,x/Math.hypot(x,z));
+    near((p.z-startZ)/distance,z/Math.hypot(x,z));
+    near(p.boost,0);
+  }
+});
+
+test('the higher adjustment speed leaves the takeoff threshold at 180 cm/s',()=>{
+  for(const vz of [1.79,1.80,1.90]){
+    const p=runner({vz});
+    p.jump();
+    hold(p,10,forward);
+    near(p.speed,vz<1.8?2:vz);
+  }
+});
+
+test('late steering, short taps and reversals allow precise corrections without drifting',()=>{
+  const p=runner(),start=p.z;
+  p.tick({jump:true});
+  hold(p,24,{});
+  near(p.speed,0);near(p.z,start);
+  hold(p,24,forward);
+  near(p.vz,1.2);
+  p.tick({});
+  near(p.vz,1.2-9*DT);
+  hold(p,15,{});
+  near(p.speed,0);near(p.z-start,.20);
+  assert.ok(!p.ground);
+  hold(p,10,{forward:-1});
+  near(p.vz,-.5);
+  assert.ok(p.z<start+.20);
+  const q=runner();
+  q.tick({jump:true});
+  hold(q,12,forward);
+  hold(q,20,{forward:-1});
+  assert.ok(q.vz<0);
+});
+
+test('a slow jump has one metre of travel even on a long fall, reset on landing',()=>{
+  const p=runner({vz:1,y:5});
+  p.tick({jump:true});
+  assert.ok(p.speed>0&&p.speed<1);
+  hold(p,90,forward);
+  assert.ok(!p.ground);
+  near(p.travelled,1);near(p.speed,0);
+  hold(p,20,{strafe:1});
+  near(p.travelled,1);near(p.speed,0);
+  hold(p,30,{});
+  assert.ok(p.ground);
+  p.tick({jump:true});
+  p.tick({strafe:1});
+  near(p.vx,6*DT);
+  const lateRelease=runner({y:5});
+  lateRelease.tick({jump:true});
+  hold(lateRelease,74,forward);
+  hold(lateRelease,30,{});
+  assert.ok(lateRelease.travelled<=1+1e-8);
+  near(lateRelease.speed,0);
+});
+
+test('jumping from a narrow rail permits a sideways correction along its top',()=>{
+  const rail=solids.find(o=>o.id==='bench');
+  const p=runner({x:rail.x0-tune.radius,z:34,y:rail.base,floor:rail.base,yaw:Math.PI/2});
+  p.tick({jump:true,forward:1});
+  hold(p,60,{});
+  assert.equal(p.support,rail);
+  near(p.speed,0);
+  const {x,z}=p;
+  p.tick({jump:true});
+  for(let i=0;i<110&&!p.ground;i++)p.tick({strafe:1});
+  assert.ok(p.ground&&p.support===rail);
+  near(p.x,x);near(p.y,rail.top);
+  near(z-p.z,1,.02);
+});
+
+test('simultaneous directional jumps, running starts and walking off a ledge retain normal air control',()=>{
+  const p=runner();
+  p.tick({jump:true,forward:1});
+  near(p.speed,tune.walk);
+  hold(p,12,{});
+  near(p.speed,tune.walk);
+  const running=runner({vz:3});
+  running.tick({jump:true});
+  const entry=running.speed;
+  hold(running,24,{});
+  near(running.speed,entry);
+  const falling=runner({ground:false,coyote:0,y:3});
+  hold(falling,20,forward);
+  near(falling.speed,0);
+});
+
 test('turning W and tapping D produce identical input, with lower authority in flight',()=>{
   const right=runner({vz:tune.ground}),aim=runner({vz:tune.ground,yaw:Math.PI/2});
   const air=runner({vz:tune.ground});

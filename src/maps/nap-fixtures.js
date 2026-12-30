@@ -1,5 +1,5 @@
 import {prism} from '../facets.js';
-import {afterGoal,sillHeight} from './nap-after.js';
+import {afterGoal,finishYaw,sillHeight} from './nap-after.js';
 
 const east=Math.PI/2;
 export const desks=[
@@ -65,18 +65,18 @@ export function fixtures(g){
     for(const x of [152.95,158.05])hull('goalpost',x-.057,x+.057,z-.057,z+.057,4,6.24);
   }
 
-  // The door with the dial is the finish. Both leaves open
-  // away from the run-in so that an airborne finish can land in the doorway.
-  const [x,y,z]=afterGoal;
+  // The underside of the lintel also caps the finish trigger.
+  const [x,y,z,,clearance]=afterGoal;
+  const gate=rotated(x,y,z,finishYaw);
   function frame(id,u,v,w,d,base,top,color){
-    const o=hull(id,x-v-d/2,x-v+d/2,z+u-w/2,z+u+w/2,y+base,y+top);
-    o.exterior={color,kind:35};
+    const o=gate(id,w/2,v-d/2,v+d/2,base,top,u);
+    o.exterior={color,kind:35,bottom:true};
   }
   for(const sign of [-1,1]){
     frame('gate-upright',1.87*sign,0,.48,.54,0,5.11,0xefe6cc);
     frame('gate-foot',1.87*sign,0,.58,.65,0,1.16,0x427870);
     frame('open-door',1.67*sign,1.05,.118,1.57,.06,3.96,0xa7392a);
   }
-  frame('gate-head',0,0,4.24,.52,4,5.07,0xe2d9bc);
+  frame('gate-head',0,0,4.24,.52,clearance,5.07,0xe2d9bc);
   frame('gate-cap',0,0,4.66,.84,5.07,5.28,0x417570);
 }

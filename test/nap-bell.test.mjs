@@ -1,16 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runner,DT,tune} from '../src/physics.js';
-import {selectLevel,floorAt,chapter,nearby,solids} from '../src/level.js';
-import {sillHeight} from '../src/maps/nap-after.js';
+import {selectLevel,floorAt,chapter,nearby,solids,decor} from '../src/level.js';
+import {faceGap} from '../src/facets.js';
+import {classroomSill,finishPoint,sillHeight} from '../src/maps/nap-after.js';
 import {scenery} from '../src/maps/scenery.js';
+import {exterior} from '../src/maps/nap-details.js';
+import {Batch} from '../src/geometry.js';
+import {MeshBasicMaterial,Raycaster,Vector3} from 'three';
 
 selectLevel('nap');
 const forward={forward:1};
 
+test('倒悬看台外的东侧绿丘保留，移除的两座绿丘原址没有山体或门框',()=>{
+  assert.equal(floorAt(257.2,8,135.58)?.id,'horizon-island');
+  for(const [x,z] of [[278,48],[171,191]]){
+    assert.equal(floorAt(x,32,z),null);
+    assert.ok(!solids.some(o=>o.id.startsWith('horizon-')&&Math.hypot(o.x-x,o.z-z)<5));
+  }
+});
+
+test('七座绿丘的每层顶面和外沿与碰撞轮廓一致，水塔保留外露的上下沿',()=>{
+  const material=new MeshBasicMaterial(),ray=new Raycaster();
+  let terraces=0,vertices=0,triangles=0;
+  for(const o of solids){
+    if(!o.id.startsWith('horizon-'))continue;
+    const batch=new Batch();
+    exterior(batch,o);
+    vertices+=batch.p.length/3;
+    triangles+=batch.idx.length/3;
+    if(!o.cut)continue;
+    const mesh=batch.mesh(material,o.id);
+    const {x,z,top,base,cut:{points}}=o;
+    const island=o.id==='horizon-island';
+    if(island)terraces++;
+    const stack=solids.filter(s=>s.id===o.id&&Math.hypot(s.x-x,s.z-z)<.001);
+    const lid=!stack.some(s=>s.base===top&&s.width>=o.width);
+    const bottom=base>-30&&!stack.some(s=>s.top===base&&s.width>=o.width);
+    // Sample the exposed part of the rim, including the closing panel.
+    for(let i=0;i<points.length;i++){
+      const [a,b]=points[i],[c,d]=points[(i+1)%points.length];
+      const u=(a+c)/2,v=(b+d)/2;
+      const inward=new Vector3(x-u,0,v-z).normalize();
+      ray.set(new Vector3(u,(base+top)/2,-v).addScaledVector(inward,-1),inward);
+      const side=ray.intersectObject(mesh)[0];
+      assert.ok(side&&Math.abs(side.distance-1)<.001,o.id);
+      for(const dir of [1,-1]){
+        const y=dir===1?top:base;
+        ray.set(new Vector3(u,y+dir,-v).addScaledVector(inward,.05),new Vector3(0,-dir,0));
+        const hit=ray.intersectObject(mesh)[0];
+        const expected=dir===1?lid:bottom;
+        assert.equal(!!hit&&Math.abs(hit.distance-1)<.001,expected,o.id);
+      }
+    }
+    mesh.geometry.dispose();
+  }
+  material.dispose();
+  assert.equal(terraces,35);
+  assert.ok(vertices<21000&&triangles<14000);
+});
+
 test('露天教室高窗没有铁栅栏或隐形挡墙，跑道和放学门从开局就可见',()=>{
   const opening=solids.filter(b=>b.x1>135&&b.x0<136&&b.z1>54.5&&b.z0<64.6&&
-    b.top>sillHeight&&b.base<sillHeight+13);
+    b.top>classroomSill&&b.base<sillHeight+13);
   // The first wall-run surface continues through the side of the window.
   assert.deepEqual(opening.map(b=>[b.id,b.z0,b.top]),[['board-bank',63.6,sillHeight+7]]);
   const visible=new Set();
@@ -32,7 +84,7 @@ test('未存档、铃响前后和通过裁判席后都能穿过高窗，穿窗�
   const yaw=Math.PI/2;
   for(const cp of [0,chapter.bellAt-1,chapter.bellAt,chapter.bellAt+1]){
     for(const [z,above] of [[55.2,.6],[61,.6],[61,4.5],[63.2,1],[64.1,8]]){
-      const p=Object.assign(new Runner(),{cp,x:134,y:sillHeight+above,z,yaw,lastYaw:yaw,
+      const p=Object.assign(new Runner(),{cp,x:134,y:classroomSill+above,z,yaw,lastYaw:yaw,
         vx:12,ground:false,support:null});
       for(let i=0;i<28;i++)p.tick(forward);
       assert.ok(p.x>136+tune.radius,'高窗受阻 cp='+cp+' z='+z+' y='+p.y);
@@ -87,10 +139,10 @@ test('球场上没有接地支柱或斜坡，跳起攀墙也够不到教室高�
       b.x1>field.x0&&b.x0<field.x1&&b.z1>field.z0&&b.z0<field.z1)
       assert.ok(b.base>=field.top+4,b.id+' 离草地过近');
   }
-  const sill=floorAt(135.5,sillHeight,61,0,chapter.bellAt);
+  const sill=floorAt(135.5,classroomSill,61,0,chapter.bellAt);
   assert.equal(sill.id,'pitch-wall');
-  assert.equal(sill.top-field.top,10);
-  assert.equal(sill.top-floorAt(134,8,61).top,6);
+  assert.equal(sill.top-field.top,9.85);
+  assert.equal(sill.top-floorAt(134,8,61).top,5.85);
   for(const cp of [chapter.bellAt,chapter.bellAt+1]){
     for(const z of [55,56.5,59,61,63.2,64.3])for(const speed of [tune.ground,13,23,29]){
       for(const angle of [0,.4,-.4]){
@@ -116,7 +168,7 @@ test('跳段不存档，重试保留进度，重新开始后高窗仍然畅通',
     assert.equal(nearby(135.5,61).some(b=>b.id==='bell-gate'),false);
     assert.equal(floorAt(168,9+sillHeight,61).id,'referee');
     assert.equal(floorAt(135.5,13+sillHeight,40).id,'bench');
-    assert.equal(floorAt(79,14+sillHeight,40).id,'home-door');
+    assert.equal(floorAt(...chapter.gate.slice(0,3)).id,'home-door');
   }
   for(const cp of [6,7]){
     const p=Object.assign(new Runner(),{cp,x:104,y:11,z:61,ground:false,support:null});
@@ -175,26 +227,141 @@ test('沿足球场边线起跳不会吸附到新教学楼的墙脚',()=>{
   }
 });
 
-test('从十七墙跳到日历走廊或直接落到放学门，都不能跳过教室通关',()=>{
-  const x=97,z=29.3,support=floorAt(x,33,z);
-  assert.equal(support.id,'wind-cap');
-  const p=Object.assign(new Runner(),{cp:6,x,z,y:support.top,support});
-  let caught=false;
-  for(let i=0;i<2/DT;i++){
-    p.tick(forward);
-    caught||=p.wall?.body.id==='parapet'||p.scramble?.o?.id==='parapet';
+test('飞渡段窗墙与向上标牌平齐，挡住从十七墙直跳日历走廊的路线',()=>{
+  const sign=decor.find(o=>o.args[0]==='plaque'&&o.args[3]==='向上');
+  const wing=floorAt(127,64,32);
+  assert.equal(wing.id,'track-wing');
+  assert.equal(wing.x0,sign.x);
+  assert.equal(floorAt(sign.x+.1,12,32).x0,sign.x);
+  assert.equal(floorAt(sign.x-.1,64,32),null);
+  for(const x of [96,104.64,117,127]){
+    const z=29.3,support=floorAt(x,33,z);
+    assert.equal(support.id,'wind-cap');
+    const p=Object.assign(new Runner(),{cp:6,x,z,y:support.top,support});
+    let caught=false;
+    for(let i=0;i<2/DT;i++){
+      p.tick(forward);
+      caught||=p.wall?.body===wing||p.scramble?.o===wing;
+      assert.ok(p.z<wing.z0);
+    }
+    assert.ok(caught);
+    assert.ok(!p.complete&&p.cp===6);
   }
-  assert.ok(caught);
-  assert.equal(p.cp,6);
+});
+
+test('从矮梁后向右转，课桌、白砖和红门沿起跳视线排列，旧直道留空',()=>{
+  const angle=42.6*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
   const [gx,gy,gz]=chapter.gate;
-  Object.assign(p,{x:gx,y:gy,z:gz,ground:true,support:floorAt(gx,gy,gz,0,p.cp)});
-  p.progress(gx,gz);
-  assert.ok(!p.complete&&p.cp===6);
+  assert.equal(floorAt(127.95,27,40.42).id,'bench');
+  assert.ok(Math.abs((gx-127.95)*s+(gz-40.42)*c)<.03);
+  assert.ok(Math.abs(Math.hypot(gx-126.7,gz-41.56)-47.7)<.001);
+  const point=(along,across=0)=>[126.7-along*c+across*s,41.56+along*s+across*c];
+  for(const [id,start,end,width,y] of [
+    ['tread',6,8.2,2.36,27],['tread',13.9,16,2.36,27],
+    ['last-gallery',21.6,34.7,5.1,27.4],['home-door',40.7,50.7,6,28]
+  ]){
+    const onDeck=(u,v)=>{
+      const [x,z]=point(u,v);
+      return floorAt(x,y,z)?.id===id;
+    };
+    for(const side of [-1,1]){
+      assert.ok(onDeck(start+.01,side*(width/2-.01))&&onDeck(end-.01,side*(width/2-.01)),id);
+      assert.ok(!onDeck((start+end)/2,side*(width/2+.01)),id);
+    }
+    assert.ok(!onDeck(start-.01,0)&&!onDeck(end+.01,0),id);
+  }
+  for(const x of [119,112,96,79])assert.ok((floorAt(x,34,40)?.top??0)<21);
+  const p=Object.assign(new Runner(),{x:79,y:gy,z:40});
+  p.progress(79,40);
+  assert.ok(!p.complete);
+});
+
+test('保留 29 号挂历旁的起跳段，左墙到第一张课桌后结束',()=>{
+  const [u,v]=finishPoint(125.9,36),wall=floorAt(u,36,v);
+  assert.equal(wall.id,'parapet');
+  const [endX,endZ]=finishPoint(117.81,36);
+  assert.equal(floorAt(endX,36,endZ),wall);
+  for(const along of [117.79,110,99]){
+    const [a,b]=finishPoint(along,36);
+    assert.ok((floorAt(a,36,b)?.top??0)<wall.base);
+  }
+  const page=decor.find(o=>o.args[0]==='last-week'&&o.args[3]===1);
+  // Both edges of the 2.01 m backing must stay in view across the bench.
+  for(const [x,z] of [[127.2,38.23],[127.95,40.42],[126.7,42],[132,40]]){
+    for(const side of [-1,1])for(let i=0;i<=100;i++){
+      const t=i/100;
+      assert.ok(faceGap(wall.cut,x+(page.x+.014-x)*t,z+(page.z+side*1.005-z)*t)>0);
+    }
+  }
+  const x=127.2,z=38.23,y=27,yaw=-51.3*Math.PI/180;
+  const p=Object.assign(new Runner(),{x,y,z,floor:y,support:floorAt(x,y,z),yaw,lastYaw:yaw,low:true,eye:.79});
+  for(let i=0;i<2/DT;i++){
+    p.tick({forward:1,jump:i===11});
+    if(i*DT>=1.1&&i*DT<=1.3)assert.ok(wall.faces.includes(p.wall?.body));
+    if(i*DT>=1.5)assert.equal(p.wall,null);
+  }
+});
+
+test('从矮梁后的蹲姿站位起身，朝右前方只按前进和跳跃可连跳过两张课桌进门',()=>{
+  const x=127.95,z=40.42,y=27,yaw=(42.6-90)*Math.PI/180;
+  const support=floorAt(x,y,z),path=[support];
+  const p=Object.assign(new Runner(),{x,y,z,floor:y,support,yaw,lastYaw:yaw,low:true,eye:.79});
+  const [gx,,gz]=chapter.gate;
+  for(let i=0;i<7/DT&&!p.complete&&!p.falls;i++){
+    const id=p.support?.id;
+    const jump=p.ground&&(id==='bench'&&p.x<127.1||id==='tread'||
+      id==='last-gallery'&&Math.hypot(gx-p.x,gz-p.z)<13.8);
+    p.tick({forward:1,jump});
+    if(p.ground&&p.support!==path.at(-1))path.push(p.support);
+  }
+  assert.deepEqual(path.map(o=>o.id),['bench','tread','tread','last-gallery','home-door']);
+  assert.ok(p.complete&&!p.falls);
+});
+
+test('从斜向白砖平台直接跳进放学门，空中即可结算且只触发一次',()=>{
+  const [gx,gy,gz,r,height]=chapter.gate;
+  const [x,z]=finishPoint(92.5,40),support=floorAt(x,27.4,z),yaw=Math.atan2(gx-x,gz-z);
+  assert.equal(support.id,'last-gallery');
+  for(const cp of [0,6])for(const speed of [21,22,23]){
+    const events=[];
+    const p=Object.assign(new Runner(e=>events.push(e)),{cp,x,z,y:support.top,floor:support.top,
+      support,yaw,lastYaw:yaw,vx:speed*Math.sin(yaw),vz:speed*Math.cos(yaw),
+      splits:Array.from({length:cp+1},(_,i)=>i),time:7});
+    const safe=p.safe;
+    for(let i=0;i<2/DT&&!p.complete;i++)p.tick({forward:1,jump:i===0});
+    assert.ok(p.complete&&!p.ground&&p.y>gy&&p.y<gy+height);
+    assert.ok(Math.hypot(p.x-gx,p.z-gz)<=r);
+    assert.equal(p.cp,10);
+    assert.equal(p.safe,safe);
+    assert.deepEqual(p.splits.slice(cp+1),[...Array(9-cp).fill(null),p.time]);
+    p.tick(forward);
+    p.progress(gx,gz);
+    assert.deepEqual(events.filter(e=>e==='split'||e==='finish'),['finish']);
+  }
+});
+
+test('任何存档进度都能进门通关，擦过草台、门顶或台下不算',()=>{
+  const [x,y,z]=chapter.gate,support=floorAt(x,y,z);
+  for(const cp of chapter.stages.keys())for(const ground of [true,false]){
+    const p=Object.assign(new Runner(),{cp,x:x+3,y,z,support});
+    p.progress(x,z);
+    assert.ok(!p.complete);
+    Object.assign(p,{x,y:y-1,ground:false,support:null});
+    p.progress(x,z);
+    assert.ok(!p.complete);
+    Object.assign(p,{ground:true,y:y+5.28,support:floorAt(x,y+5.28,z)});
+    p.progress(x,z);
+    assert.ok(!p.complete&&p.cp===cp);
+    Object.assign(p,{y:ground?y:y+1,ground,support:ground?support:null});
+    p.progress(x,z);
+    assert.ok(p.complete&&p.cp===chapter.stages.length);
+  }
 });
 
 test('从起点到裁判席各阶段，悬墙、红跑道、日历走廊与红门都有实体',()=>{
   const targets=[[138,64,'board-bank'],[168,61,'referee'],[156,55,'corner-screen'],
-    [165,41,'bank-turn'],[137,40,'bench'],[119,40,'tread'],[96,40,'last-gallery'],[79,40,'gate-cap']];
+    [165,41,'bank-turn'],[137,40,'bench'],[...finishPoint(119,40),'tread'],[...finishPoint(112,40),'tread'],
+    [...finishPoint(96,40),'last-gallery'],[...finishPoint(79,40),'gate-cap']];
   for(const cp of [0,3,7,8,9])for(const [x,z,id] of targets){
     const p=Object.assign(new Runner(),{cp,x,y:22+sillHeight,z,ground:false,support:null});
     for(let i=0;i<2/DT&&!p.ground&&p.y>0;i++)p.tick({});

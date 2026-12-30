@@ -198,14 +198,10 @@ function umbrella({face,line},col,tilt){
       face([p(0,-.29,0),rib(t,.57),rib(u,.57)],c,[0,s,0]);
       face([rib(t,.57),rib(t,1),rib(u,1),rib(u,.57)],c,[0,s,0]);
     }
-    if(!(j%2)){
-      line(rib(t,1),p(0,-.29,0),.009,iron,steel);
-      line(rib(t,.57),p(0,.09,0),.009,bronze,steel);
-    }
   }
   line(p(0,-.376,0),p(0,.495,0),.018,iron,steel);
-  for(let i=0;i<7;i++){
-    const hook=t=>p(.077*(1-cos(t*pi/7)),.495+.077*sin(t*pi/7),0);
+  for(let i=0;i<4;i++){
+    const hook=t=>p(.077*(1-cos(t*pi/4)),.495+.077*sin(t*pi/4),0);
     line(hook(i),hook(i+1),.029,0x7e472c);
   }
 }

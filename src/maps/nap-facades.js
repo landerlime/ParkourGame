@@ -7,62 +7,32 @@ const putty=0xb7bcb0,iron=0x475653,blue=0x486a71,shade=0x25373b;
 
 // The faces are mounted on the existing walls. Keep the jambs and
 // hard edges shallow enough to leave the entire running plane clear.
-function sash({pane,face},width,height,lights,seed){
-  const r=width/2,t=height/2;
-  pane(0,0,-.008,width+.14,height+.12,0x424b48);
-  pane(0,-.021,-.014,width+.058,height+.058,putty,steel);
-  const blind=seed<.27,slat=seed>.82;
+function sash({pane},width,height,lights,seed){
+  const t=height/2;
+  // One pane per window with a central mullion. Keep the overlaid
+  // blinds and lamps sparse to avoid stacking full sheets of glass.
   const base=tint(seed<.43?0x334043:0x526667,.77+.26*seed);
-  pane(0,0,-.019,width-.046,height-.048,base,glass);
-  // The shadow of the lintel, a lowered roller blind, and a reflection
-  // in the transom break up the uninterrupted band of dark glazing.
-  if(blind){
+  pane(0,0,-.019,width,height,base,glass);
+  if(seed<.27){
     const h=(.16+seed*1.86)*height;
     pane(0,t-.04-h*.5,-.026,width-.086,h,0x81877b);
-    pane(0,t-.04-h,-.032,width-.086,.038,iron);
   }else if(lights){
     pane(.13,t-.26,-.027,width*.53,.041,0xd7e8d2,tube);
-  }else if(slat){
-    pane(-r*.598,-.17,-.024,r*.68,height-.48,0x788680);
-    for(let j=0;j<6;j++)pane(-r*.598,t-.45-j*.14,-.028,r*.68,.035,iron);
   }
-  pane(0,t-.093,-.035,width-.048,.137,shade);
   pane(0,t-.376,-.039,width,.053,putty,steel);
-  const n=width>2.46?4:3;
-  for(let j=1;j<n;j++)pane(width*j/n-r,0,-.043,j*2===n?.081:.043,height,putty,steel);
-  // Only the top and the front lip of the folded sill are visible.
-  face([[-r,-t,0],[r,-t,0],[r,-t,-.078],[-r,-t,-.078]],0xd7d5c9,[0,-t-1,0]);
+  pane(0,0,-.043,.068,height,putty,steel);
   pane(0,-t-.034,-.078,width,.069,0x82928b,steel);
 }
 
-function drain({box,pane},h){
-  pane(.039,h/2,-.007,.18,h,0x667570);
+function drain({box},h){
   box(0,h/2,-.082,.107,h,.114,0xc7c7b6,steel);
-  pane(.037,h/2,-.141,.028,h,0x818779);
-  for(let y=.37;y<h;y+=3.96){
-    pane(0,y,-.145,.149,.13,0xadb0a2,steel);
-    pane(0,y-.064,-.15,.15,.029,0x774f39);
-  }
 }
 
-// Narrow condenser cabinets sit between the real sills. A round intake
-// lies behind the horizontal wires, with a separate fuse panel on the right.
-function condenser({pane,face,box,line},old){
-  const white=old?0xc3b89b:0xd5d5c8;
-  pane(.03,-.06,-.008,1.15,.717,0x68706a);
-  box(0,0,-.111,1.024,.661,.211,white,steel);
-  const p=i=>[-.118+.271*Math.cos(i*Math.PI/10),.269*Math.sin(i*Math.PI/10),-.222];
-  for(let i=0;i<20;i++)face([[-.118,0,-.222],p(i),p(i+1)],shade,[0,0,0]);
-  for(let i=-5;i<=5;i++){
-    const y=i*.046;
-    pane(-.118,y,-.228,2*Math.sqrt(.276**2-y*y),.018,0x9b9f94,steel);
-  }
-  pane(-.118,0,-.233,.11,.102,0x777f77);
-  pane(.228,0,-.224,.013,.634,0x707973);
+// Readable from the running lane without modelling the fan grille or wiring.
+function condenser({pane,box},old){
+  box(0,0,-.111,1.024,.661,.211,old?0xc3b89b:0xd5d5c8,steel);
+  pane(-.118,0,-.222,.51,.49,shade);
   pane(.365,.17,-.224,.18,.056,old?0x904732:blue);
-  for(const s of [-1,1])pane(.34*s,-.357,-.208,.078,.065,iron);
-  line([.515,-.19,-.11],[.63,-.22,-.11],.047,iron);
-  line([.63,-.22,-.11],[.662,.24,-.047],.043,0x91896a);
 }
 
 function gallery({child,pane},width,rows,bays,rng,storey=4){

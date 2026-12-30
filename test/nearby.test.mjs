@@ -88,3 +88,31 @@ test('a mobile worker bake transfers only the packed arrays and keeps interactiv
   assert.equal(count,props.index.length);
   assert.ok(near>0&&near<count/2);
 });
+
+test('午睡远景分区与近景分块共用顶点，切换画质不漏面且包围球覆盖所有模型',async()=>{
+  const {scene,buffers}=await bakeScene(sceneInput('nap'),()=>{},true);
+  const {meshes}=structuredClone(scene,{transfer:buffers}).layouts[0];
+  const props=meshes.find(m=>m.name==='Fixtures');
+  assert.ok(meshes.reduce((sum,m)=>sum+m.index.length/3,0)<90000);
+  assert.ok(props.regions.length>1&&props.regions.length<props.tiles.length);
+  assert.equal(packTiles(props),0);
+  const positions=props.attributes.find(([name])=>name==='position')[1];
+  for(const ranges of [props.regions,props.tiles]){
+    let offset=0;
+    for(const range of ranges){
+      const part=tileGeometry(props,range);
+      const coords=part.attributes.find(([name])=>name==='position')[1];
+      assert.equal(coords.buffer,positions.buffer);
+      assert.equal(range.start,offset);
+      const [x,y,z]=part.center;
+      for(let i=0;i<coords.length;i+=3){
+        assert.ok(Math.hypot(coords[i]-x,coords[i+1]-y,coords[i+2]-z)<=part.radius);
+      }
+      for(const index of part.index){
+        assert.ok(index*3<coords.length);
+        assert.equal(index+range.first,props.index[offset++]);
+      }
+    }
+    assert.equal(offset,props.index.length);
+  }
+});

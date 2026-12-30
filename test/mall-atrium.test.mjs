@@ -22,6 +22,43 @@ function missedJump(cp,x,z){
   return p;
 }
 
+test('百货任意进度都能跑进或跳进录像厅终点，跳过的安全台不补存档',()=>{
+  selectLevel('mall');
+  const [x,y,z]=chapter.gate;
+  for(const cp of chapter.stages.keys())for(const ground of [false,true]){
+    const events=[],p=new Runner(e=>events.push(e));
+    const s=chapter.stages[cp],safe={...s,body:floorAt(s.x,s.y,s.z)};
+    const splits=Array.from({length:cp+1},(_,i)=>i);
+    Object.assign(p,{cp,safe,splits:splits.slice(),started:true,time:9,x,y:ground?y:y+1.6,z,
+      ground,floor:y,support:ground?floorAt(x,y,z):null});
+    p.tick({});
+    p.tick({});
+    assert.ok(p.complete&&p.cp===chapter.stages.length&&!p.falls);
+    assert.equal(p.safe,safe);
+    assert.deepEqual(p.splits,[...splits,...Array(chapter.stages.length-1-cp).fill(null),p.time]);
+    assert.deepEqual(events.filter(e=>e==='split'||e==='finish'),['finish']);
+  }
+});
+
+test('百货不存档从门外平台跳入录像厅，落地前即可通关',()=>{
+  selectLevel('mall');
+  const x=20,y=14,z=24.45,support=floorAt(x,y,z);
+  assert.equal(support.id,'projector');
+  const p=Object.assign(new Runner(),{x,y,z,ground:true,support,floor:y,yaw:Math.PI,vz:-14,started:true});
+  for(let t=0;t<1.2/DT&&!p.complete;t++)p.tick({forward:1,jump:t===0});
+  assert.ok(p.complete&&!p.ground&&p.y>y&&!p.falls);
+  assert.ok(p.splits.slice(1,-1).every(t=>t===null));
+});
+
+test('百货在录像厅楼下、屋顶或终点圈外都不会通关',()=>{
+  selectLevel('mall');
+  for(const [x,y,z] of [[20,13,15],[20,20.9,15],[23,14,15]]){
+    const p=Object.assign(new Runner(),{x,y,z,ground:false,support:null});
+    p.progress(x,z);
+    assert.ok(!p.complete&&p.cp===0);
+  }
+});
+
 test('百货各段踏空后持续下落约 1.5 秒，再从本段安全台复活',()=>{
   selectLevel('mall');
   const gaps=[[0,-12],[80,-65],[140,-66],[176,-125],[123,-176],[93,-107],[95,0],[51,28]];

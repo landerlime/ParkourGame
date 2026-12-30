@@ -1,7 +1,7 @@
 import {wallPace} from './pace.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Runner,DT,kickAngleFloor,tune as T} from '../src/physics.js';
+import {Runner,DT,kickAngleFloor,tune as T,climbAngleDefaults,maxClimbAngle} from '../src/physics.js';
 import {wallCrest} from '../src/motion.js';
 import {floorAt,selectLevel} from '../src/level.js';
 
@@ -226,11 +226,12 @@ test('ten fast transfers clear the vertical facade joints and exceed the old spe
 
 // Two real gaps in the city. Approach from both directions, then let the
 // controller handle the whole kick, descent and first contact with the wall.
-function crossGap(side,wide,launch,look=launch,input=forward){
+function crossGap(side,wide,launch,look=launch,input=forward,angles){
   const [x,z,face,target]=wide
     ?side>0?[-16.68,11.2,-3.45,'windward']:[-3.77,11.2,-17,'entrance']
     :side>0?[-20.68,84,-11.7,'bell']:[-12.02,84,-21,'stone-sail'];
   const {p,contacts}=runner({x,z,y:wide?26:22,vz:wide?15:T.ground,ground:false,coyote:0});
+  if(angles)p.setClimbAngles(angles);
   advance(p,.1);
   assert.equal(p.wall?.side,-side);
   const speed=p.speed;
@@ -273,6 +274,20 @@ test('wall transfers climb up to 21.7 degrees either side of the receiving norma
         assert.equal(p.wall?.body.id,target,`expected wall run at ${sign*offset}°`);
         assert.equal(Math.sign(p.vz),-sign);
       }
+    }
+  }
+});
+
+test('custom transfer cone is symmetric and independent of the ordinary climb setting',()=>{
+  for(const side of [-1,1])for(const sign of [-1,1])for(const degrees of [0,12.3,30,40,41,45,50,55]){
+    for(const offset of [degrees,degrees+.1]){
+      const {p,target}=crossGap(side,true,90,90+sign*offset,forward,
+        {transferClimbAngle:degrees,climbAngle:degrees<20?40:5});
+      if(offset<=degrees){
+        assert.equal(p.scramble?.o.id,target);
+        advance(p,.1);
+        assert.equal(p.scramble?.o.id,target);
+      }else assert.equal(p.wall?.body.id,target);
     }
   }
 });
@@ -335,16 +350,17 @@ test('the 11 m cross-street transfer also works on Z faces in both directions',(
   }
 });
 
-test('a steep transfer remains a run even when the camera turns straight into the wall',()=>{
+test('a steep transfer keeps running until a new inward turn enters the run-to-climb cone',()=>{
   for(const side of [-1,1]){
     const {p,target}=crossGap(side,true,68);
     for(let i=0;i<46;i++)p.tick({forward:1,align:false});
     assert.equal(p.wall?.body.id,target);
     p.yaw=0;p.tick(forward);
     p.yaw=side*1.15;p.tick(forward);
-    p.yaw=side*Math.PI/2;p.tick(forward);
     assert.equal(p.wall?.body.id,target);
-    assert.ok(!p.scramble);
+    p.yaw=side*Math.PI/2;p.tick(forward);
+    assert.equal(p.scramble?.o.id,target);
+    assert.ok(!p.wall&&p.vy>0);
   }
 });
 
@@ -538,15 +554,16 @@ test('forward intent and view choose the wall even when airborne momentum points
   }
 });
 
-test('held W turns through both normals without dropping, climbing or resetting any rewards',()=>{
-  for(const side of [-1,1])for(const turn of [-1,1])for(const align of [true,false]){
+test('turns outside the climb sector preserve the contact, direction and rewards',()=>{
+  for(const side of [-1,1])for(const align of [true,false]){
     const {p,contacts}=besideBell(side,{z:93});
     p.tick(forward);
     const {wall,bonus}=p;
     let dir=1;
     const entry=p.speed;
     for(let deg=3;deg<=720;deg+=3){
-      p.yaw=turn*deg*Math.PI/180;
+      // Reverse through the outward normal and back, keeping clear of the wall-facing sector.
+      p.yaw=-side*(180-Math.abs(180-deg%360))*Math.PI/180;
       p.pitch=Math.sin(p.yaw)*1.4;
       p.tick({forward:1,align,strafe:deg%2?0:side});
       const along=Math.cos(p.yaw);
@@ -564,11 +581,11 @@ test('held W turns through both normals without dropping, climbing or resetting 
   }
 });
 
-test('small movements at the normal do not flicker between directions, a decisive turn reverses',()=>{
+test('small movements at the outward normal do not flicker, a decisive turn reverses',()=>{
   const {p,contacts}=besideBell(1,{z:93});
   p.tick(forward);
   for(const [deg,sign] of [[89,1],[91,1],[90,1],[93,-1],[89,-1],[87,1],[180,-1]]){
-    p.yaw=deg*Math.PI/180;
+    p.yaw=-deg*Math.PI/180;
     p.tick(forward);
     assert.equal(p.wall?.side,sign);
     assert.equal(Math.sign(p.vz),sign);
@@ -680,6 +697,120 @@ test('a forward air catch works on descent without a takeoff, a jump press or a 
     q.tick(forward);
     assert.ok(!q.wall&&!q.scramble&&!q.vault);
   }
+});
+
+test('inward turns use a separate inclusive angle on each side of the normal, independent of pitch',()=>{
+  for(const side of [-1,1])for(const turn of [-1,1])for(const angle of [0,9.8,18.5,40,50,55]){
+    const {p,contacts}=besideBell(side);
+    p.setClimbAngles({climbAngle:2,transferClimbAngle:3,runToClimbAngle:angle});
+    advance(p,.15);
+    const {wall,wallTime,bonus,y}=p;
+    p.yaw=side*Math.PI/2+turn*(angle+.1)*Math.PI/180;
+    p.pitch=turn*1.4;
+    p.tick(forward);
+    assert.equal(p.wall,wall);
+    p.yaw=side*Math.PI/2+turn*angle*Math.PI/180;
+    p.tick(forward);
+    assert.equal(p.scramble?.run,wall);
+    assert.equal(p.action,'climb');
+    near(p.wallTime,wallTime+2*DT);
+    near(p.speed,0);
+    advance(p,.1);
+    assert.equal(p.action,'climb');
+    assert.ok(p.y>y);
+    p.yaw=0;
+    p.tick(forward);
+    assert.equal(p.wall?.side,side);
+    assert.equal(p.bonus,bonus);
+    assert.deepEqual(contacts,['bell']);
+  }
+});
+
+test('wide turn settings require an inward look after a side plant, and respect jump and cancellation',()=>{
+  const yaw=55*Math.PI/180;
+  for(const input of [forward,jump,{forward:1,focus:true},{forward:1,crouch:true},{wallRun:true}]){
+    const {p}=besideBell(1,{yaw,lastYaw:yaw});
+    p.setClimbAngles({runToClimbAngle:55});
+    for(let i=0;i<15;i++)p.tick({forward:1,align:false});
+    assert.ok(p.wall);
+    p.yaw=Math.PI/2;
+    p.tick(input);
+    assert.equal(!!p.scramble,input===forward);
+    if(input===jump)assert.ok(p.lostWall.kicked);
+    if(input.wallRun)assert.ok(p.wall);
+  }
+});
+
+test('direct wall turns spend the existing ascent curve, including at high speed and after the crest',()=>{
+  for(const side of [-1,1])for(const vz of [T.ground,18]){
+    for(const [seconds,rise] of [[.1,3.358],[.3,2.558],[.6,1.390],[.8,.710],[1,.208],[1.25,0]]){
+      const {p,contacts}=besideBell(side,{vz});
+      advance(p,seconds);
+      const {y,wallTime,bonus}=p;
+      p.yaw=side*Math.PI/2;
+      p.tick(forward);
+      near(p.wallTime,wallTime+DT);
+      assert.equal(p.action,rise?'climb':'slip');
+      for(let i=0;i<155&&p.action==='climb';i++)p.tick(forward);
+      assert.equal(p.action,'slip');
+      near(Math.max(0,p.y-y),rise);
+      assert.equal(p.bonus,bonus);
+      assert.deepEqual(contacts,['bell']);
+    }
+  }
+});
+
+test('turning away during the final reach keeps the run clock, or staying in the climb tops out',()=>{
+  for(const turn of [false,true]){
+    const {p,contacts}=besideBell(1,{y:33.1});
+    advance(p,.1);
+    const {bonus}=p;
+    p.yaw=Math.PI/2;
+    for(let i=0;i<80&&!p.vault;i++)p.tick(forward);
+    assert.ok(p.vault?.fromRun&&p.vault.dy<=T.gripHeight);
+    if(turn){
+      const {wallTime}=p;
+      advance(p,3*DT);
+      p.yaw=0;
+      p.tick(forward);
+      assert.ok(p.wall);
+      near(p.wallTime,wallTime+4*DT);
+      assert.equal(p.bonus,bonus);
+    }else{
+      advance(p,.5);
+      assert.ok(p.ground);
+      near(p.y,37);
+    }
+    assert.deepEqual(contacts,['bell']);
+  }
+});
+
+test('turning at a low sill leaves the ledge available for a wall kick',()=>{
+  const {p}=besideBell(1,{y:35.5});
+  p.tick(forward);
+  p.yaw=Math.PI/2;
+  p.tick(forward);
+  assert.ok(p.wall&&!p.scramble&&!p.vault);
+  p.tick(jump);
+  assert.ok(p.lostWall.kicked&&p.vy>0);
+});
+
+test('a release during a turn-climb cannot recover lift or earn another wall plant',()=>{
+  const {p,contacts}=besideBell();
+  advance(p,.75);
+  p.yaw=Math.PI/2;
+  advance(p,.25);
+  const {wallTime}=p;
+  p.tick({});
+  assert.ok(!p.scramble&&!p.wall);
+  advance(p,T.wallRegrip);
+  assert.ok(p.scramble?.fromRun);
+  near(p.wallTime,wallTime+T.wallRegrip);
+  advance(p,.05);
+  assert.equal(p.action,'slip');
+  p.yaw=0;p.tick(forward);
+  assert.ok(p.wall&&p.vy<0);
+  assert.deepEqual(contacts,['bell']);
 });
 
 test('re-gripping face first after releasing W uses the remaining arc, including direct descent',()=>{
@@ -923,6 +1054,20 @@ test('a deep fall can pull over a reachable lip, even when one tick would skip i
   assert.equal(p.action,'slip');
 });
 
+test('the 55 degree boundary keeps the existing handhold window and slip after a deep fall',()=>{
+  for(const lip of [1.25,T.gripHeight+.01]){
+    const p=fallAtBell(100,lip);
+    p.setClimbAngles({climbAngle:55});
+    p.yaw=p.lastYaw=35*Math.PI/180;
+    p.tick(forward);
+    if(lip<T.gripHeight)assert.ok(p.vault);
+    else{
+      advance(p,.1);
+      assert.equal(p.action,'slip');
+    }
+  }
+});
+
 test('a high catch above reach goes straight to a controlled slip, with kick and release intact',()=>{
   for(const drop of [T.climbSlipDrop,30,100]){
     const p=fallAtBell(drop,T.gripHeight+.01),y=p.y;
@@ -1029,6 +1174,45 @@ test('when front and side probes both hit, the view normal decides climb vs wall
       assert.equal(!!p.scramble,dot>T.faceClimb);
     }
   }
+});
+
+test('custom ordinary contact angles leave no gap between climbing and side-running',()=>{
+  for(const side of [-1,1])for(const direction of [-1,1])for(const degrees of [0,9.8,25,40,41,45,50,55]){
+    for(const offset of [degrees,degrees+.1]){
+      const yaw=side*(90+direction*offset)*Math.PI/180;
+      const {p}=besideBell(side,{yaw,lastYaw:yaw});
+      p.setClimbAngles({climbAngle:degrees,transferClimbAngle:degrees<20?40:5});
+      p.tick(forward);
+      assert.equal(!!p.scramble,offset<=degrees);
+      assert.equal(!!p.wall,offset>degrees);
+      if(offset===degrees&&degrees>=50){
+        const y=p.y;
+        advance(p,.1);
+        assert.ok(p.scramble&&p.y>y);
+        p.yaw=side*(90+direction*(degrees+.1))*Math.PI/180;
+        p.tick(forward);
+        assert.ok(p.wall&&!p.scramble);
+      }
+    }
+  }
+});
+
+test('climb limits survive restarting and restore the exact original thresholds per player',()=>{
+  const p=new Runner(),other=new Runner();
+  assert.equal(maxClimbAngle,55);
+  assert.deepEqual(climbAngleDefaults,{climbAngle:31.8,transferClimbAngle:21.7,runToClimbAngle:18.5});
+  p.setClimbAngles({climbAngle:200,transferClimbAngle:-2,runToClimbAngle:7.26});
+  p.newRun();
+  near(p.faceClimb,Math.cos(maxClimbAngle*Math.PI/180));
+  assert.equal(p.transferClimb,1);
+  near(p.runToClimb,Math.cos(7.3*Math.PI/180));
+  assert.equal(other.faceClimb,T.faceClimb);
+  assert.equal(other.transferClimb,T.transferClimb);
+  p.setClimbAngles({climbAngle:NaN,transferClimbAngle:'30'});
+  assert.equal(p.faceClimb,T.faceClimb);
+  assert.equal(p.transferClimb,T.transferClimb);
+  near(p.runToClimb,Math.cos(18.5*Math.PI/180));
+  assert.equal(p.runToClimb,other.runToClimb);
 });
 
 test('tapping jump cannot replant while leaving the wall, but a physical return pays once',()=>{

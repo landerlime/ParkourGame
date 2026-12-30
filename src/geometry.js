@@ -39,6 +39,22 @@ export class Batch {
       }
     }
   }
+  // An upright band around a counterclockwise XZ loop. Adjacent panels
+  // share both rim vertices and smoothly interpolate their outward normals.
+  sides(points,base,top,color,kind){
+    const first=this.p.length/3,count=points.length,cc=rgb(color);
+    for(let i=0;i<count;i++){
+      const [x,z]=points[i],j=(i+1)%count;
+      const [ax,az]=points[(i+count-1)%count],[bx,bz]=points[j];
+      const [nx,,nz]=unit([bz-az,0,ax-bx]);
+      this.p.push(x,base,-z,x,top,-z);
+      this.n.push(nx,0,-nz,nx,0,-nz);
+      this.c.push(...cc,kind,...cc,kind);
+      this.uv.push(0,0,0,1);
+      const a=first+2*i,b=first+2*j;
+      this.idx.push(a,b+1,a+1,a,b,b+1);
+    }
+  }
   hexa(p,c,k=0) {
     const center=[0,1,2].map(i=>p.reduce((s,v)=>s+v[i]*.125,0));
     for(const f of cubeFaces)this.face(f.map(i=>p[i]),c,k,center);

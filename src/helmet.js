@@ -55,7 +55,7 @@ export class Helmet {
       this.panel.style.setProperty('--drift','translate('+(x*.6).toFixed(1)+'px,'+(y*.6).toFixed(1)+'px)');
     }
   }
-  draw(p,dt,gain,speed,{reward,count,start},remaining){
+  draw(p,dt,gain,speed,{reward,count,start,recovering,peakTenths},remaining){
     this.follow(p,dt,gain);
     const tick=Math.floor(p.time*100+1e-6);
     if(this.tick!==tick){
@@ -71,20 +71,23 @@ export class Helmet {
     }
     const motion=p.respawning||p.complete?0:gain;
     signal(this.meter,tenths/10,this.stretchSpeed,this.shakeSpeed,p.time,motion);
-    signal(this.chain,count,yellowCombo,redCombo,p.time*.91+.7,motion*.85);
-    if(this.reward!==reward){
+    signal(this.chain,count,yellowCombo,redCombo,p.time*.91+.7,recovering?0:motion*.85);
+    const target=recovering?peakTenths:0;
+    if(this.reward!==reward||this.target!==target){
       this.reward=reward;
+      this.target=target;
       this.chain.hidden=!reward;
       if(reward){
-        this.label.textContent=actions[reward.name];
-        this.value.textContent=reward.cm==null?'':reward.cm===0?'<0.01 m/s':'+'+(reward.cm/100).toFixed(2)+' m/s';
+        this.label.textContent=target?'续连目标':actions[reward.name];
+        this.value.textContent=target?(target/10).toFixed(1)+' m/s':
+          reward.cm==null?'':reward.cm===0?'<0.01 m/s':'+'+(reward.cm/100).toFixed(2)+' m/s';
         this.combo.textContent='×'+count;
         this.chain.style.setProperty('--links',Math.min(count,14));
       }
     }
     if(!reward)return;
     // The hit and the expiry of the chain both freeze with the race clock.
-    const hit=Math.max(0,1-(p.time-start)/.28)**2;
+    const hit=recovering?0:Math.max(0,1-(p.time-start)/.28)**2;
     this.chain.style.setProperty('--hit',(hit*gain).toFixed(3));
     this.chain.style.setProperty('--fade',Math.min(1,remaining*6).toFixed(3));
   }

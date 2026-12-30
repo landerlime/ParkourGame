@@ -43,7 +43,7 @@ test('falling, restarting and a finish clear the wave, and a short dip cannot ov
   }
 });
 
-test('the pilot glow stays in the outer 7% of the short side with a soft fade and no frame copy',()=>{
+test('the pilot glow stays in the outer 8% of the short side with a soft fade and no frame copy',()=>{
   const reduced={matches:false},lens=new SpeedLens(reduced);
   let renders=0;
   const renderer={autoClear:true,domElement:{width:844,height:390},render(mesh){
@@ -53,10 +53,10 @@ test('the pilot glow stays in the outer 7% of the short side with a soft fade an
     assert.equal(mesh.material.transparent,true);
     const {width,height}=this.domElement;
     const {band,strength}=mesh.material.uniforms;
-    const widthPx=Math.min(width,height)*.07;
+    const widthPx=Math.min(width,height)*.08;
     assert.ok(Math.abs(band.value.x*width/2-widthPx)<1e-6);
     assert.ok(Math.abs(band.value.y*height/2-widthPx)<1e-6);
-    assert.ok(strength.value>=0&&strength.value<=.24);
+    assert.ok(strength.value>=0&&strength.value<=.29);
   }};
   lens.drawShock(renderer,null);
   assert.equal(renders,0);
@@ -69,12 +69,12 @@ test('the pilot glow stays in the outer 7% of the short side with a soft fade an
   p.time=1.18;
   lens.tickPilot(p);
   lens.drawShock(renderer,null);
-  assert.ok(Math.abs(level.value-.24)<1e-6);
+  assert.ok(Math.abs(level.value-.29)<1e-6);
   reduced.matches=true;
   renderer.domElement={width:390,height:844};
   lens.drawShock(renderer,null);
   assert.equal(lens.glow,mesh);
-  assert.ok(Math.abs(level.value-.12)<1e-6);
+  assert.ok(Math.abs(level.value-.145)<1e-6);
   p.time=1.66;
   lens.tickPilot(p);
   lens.drawShock(renderer,null);
@@ -221,7 +221,7 @@ test('the boom uses the normal effects volume without extending into room reflec
   rig.setPilot(true);
   rig.boom();
   assert.deepEqual(calls,[[2,pilotClips.pilotBoom[0]/1000,.75]]);
-  assert.equal(rig.blast.gain.value,.31);
+  assert.equal(rig.blast.gain.value,.39);
   assert.equal(destinations.length,1);
   assert.equal(destinations[0],rig.out);
   rig.blast.source.onended();

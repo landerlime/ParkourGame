@@ -1,6 +1,6 @@
 import {View,loadRunners,loadMaterials} from './view.js';
 import {lightAt} from './lighting.js';
-import {Runner, DT} from './physics.js';
+import {Runner,DT,climbAngleDefaults,normalizeClimbAngle} from './physics.js';
 import {Recording} from './ghost.js';
 import {ReplayRecorder,courseKey,openReplay} from './replay.js';
 import {ReplayPlayer,bindReplayControls} from './replay-player.js';
@@ -11,7 +11,7 @@ import {boardFor} from './rank-score.js';
 import {ChapterGate} from './unlock-view.js';
 import {CharacterSelect} from './character-select.js';
 import {canEquip,skinNames} from './skins.js';
-import {installToySafeArea} from './toy-safe-area.js';
+import {installToyDisplay} from './toy-display.js';
 import {Foley,prepareAudio} from './foley.js';
 import {SpeedMeter} from './speed-meter.js';
 import {layoutSpeedBlur} from './speed-blur.js';
@@ -23,7 +23,7 @@ import {TouchHaptics} from './touch-haptics.js';
 import {bindViewport,viewport} from './viewport.js';
 import {clamp,rainAmount,selectLevel,chapter} from './level.js';
 import {maps,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
-import {$,displayModal,say,updateShortcuts,updateAudio,updateRecord,updateSkinOption,updateGyroOption,screenButton,hud,plungeOpacity} from './interface.js';
+import {$,bindHomeQuality,updateHomeQuality,displayModal,say,updateShortcuts,updateAudio,updateRecord,updateSkinOption,updateGyroOption,screenButton,hud,plungeOpacity} from './interface.js';
 import {SceneCache,prepareScene} from './scene-cache.js';
 import {showLoading,progress,reveal,hideLoading,failed} from './loading.js';
 
@@ -34,6 +34,7 @@ const storage={
   save(k,v){try{localStorage.setItem('skyrift-courts-03-'+k,JSON.stringify(v));return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
+  ...climbAngleDefaults,
   touchMoveMode:'fixed',touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
   gyro:false,gyroSensX:1,gyroSensY:.75,
   crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,skin:'default',speedBlur:true,
@@ -43,6 +44,7 @@ const knownSetting=key=>Object.prototype.hasOwnProperty.call(defaults,key);
 const saved=storage.read('preferences')||{};
 for(const [key,initial] of Object.entries(defaults)){
   const val=saved[key];
+  if(key in climbAngleDefaults){settings[key]=normalizeClimbAngle(key,val);continue}
   if(key==='quality'&&![-1,0,1,2].includes(val))continue;
   if(key==='crosshairColor'&&!/^#[0-9a-f]{6}$/i.test(val))continue;
   if(key==='skin'&&!Object.prototype.hasOwnProperty.call(skinNames,val))continue;
@@ -211,10 +213,14 @@ const page={
   set(key,v){
     if(!knownSetting(key))return;
     if(key==='skin'&&!canEquip(this.gate.access,v))return;
-    settings[key]=v;
+    settings[key]=key in climbAngleDefaults?normalizeClimbAngle(key,v):v;
+    if(key in climbAngleDefaults)this.player.setClimbAngles(settings);
     if(key==='skin')this.equip();
     if((key==='volume'||key==='music')&&v>0)settings.muted=false;
-    if(key==='quality')this.view.quality(v);
+    if(key==='quality'){
+      this.view.quality(v);
+      updateHomeQuality(v);
+    }
     if(key==='haptics'&&!v)this.haptics.stop();
     this.needsDraw=true;
     updateAudio(settings);
@@ -497,6 +503,7 @@ const page={
         const phase=p.climbPhase;
         p.tick(this.controls.read());
         if(this.view.skin==='pilot'){
+          this.meter.tickChain(p);
           if(this.view.speedLens.tickPilot(p))this.foley.boom();
           // The climbing animation plants a new gauntlet every half cycle.
           if(p.action==='climb'&&Math.floor(2*p.climbPhase)>Math.floor(2*phase))
@@ -520,6 +527,7 @@ const page={
     requestAnimationFrame(t=>this.frame(t));
   },
   initMenu(){
+    bindHomeQuality(this);
     for(const m of maps){
       const el=document.createElement('button');
       el.dataset.map=m.id;
@@ -542,6 +550,7 @@ const page={
     this.view=new View(canvas,models,noise,settings.quality);
     this.equip();
     this.player=new Runner((e,n)=>this.event(e,n));
+    this.player.setClimbAngles(settings);
     this.controls=new Controls(this);
     updateShortcuts(this.bindings);
     bindReplayControls(this);
@@ -561,7 +570,9 @@ const page={
       if(id==='defaults'){
         this.controls.gyro.disable();
         if(this.controls.touch)this.layout.reset(true);
-        Object.assign(settings,defaults);this.set('quality',defaults.quality);this.sync();
+        Object.assign(settings,defaults);
+        this.player.setClimbAngles(settings);
+        this.set('quality',defaults.quality);this.sync();
       }
       if(id==='layout')this.open('layout');
       if(id==='help'||id==='options'||id==='ranks')this.open(id);
@@ -574,7 +585,7 @@ const page={
     });
     const layoutEdges=()=>layoutSpeedBlur($('speedBlur'),viewport.width,viewport.height);
     layoutEdges();
-    bindViewport($('landscapeBtn'),this.controls,()=>{
+    display.attach(this.controls,()=>{
       this.view.resize();this.needsDraw=true;layoutEdges();this.layout.draw();
     });
     window.addEventListener('pageshow',()=>this.resetClock());
@@ -602,6 +613,8 @@ if(bridge){
   // Existing embeds can still use the previous bridge and best-score event.
   window.SkyRiftReplay=bridge;
 }
-if(!playtest)installToySafeArea(window);
+const landscapeButton=$('landscapeBtn');
+const display=bindViewport(landscapeButton);
 page.initMenu();
+if(!playtest&&!landscapeButton.gameDisplay)installToyDisplay(window,display,$('screenBtn'));
 page.choose(initial);

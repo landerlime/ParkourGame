@@ -36,6 +36,37 @@ test('real SRP uploads for all eight maps validate without switching the active 
   }
 });
 
+test('the last sample can reach the school gate or cinema from any checkpoint, including in the air',()=>{
+  function shortcut(mapId,cp,patch={},extra=false){
+    selectLevel(mapId);
+    const rec=new ReplayRecorder(),p=new Runner();
+    const [x,y,z]=chapter.gate;
+    p.started=true;
+    function sample(){
+      for(let i=0;i<4;i++){p.time+=DT;rec.tick(p)}
+    }
+    for(let i=0;i<=cp;i++){p.cp=i;sample()}
+    Object.assign(p,{x,y,z,cp:chapter.stages.length},patch);
+    if(extra)sample();
+    p.complete=true;p.time+=DT;rec.event('finish');rec.tick(p);
+    const score={mapId,course:courseKey(),scoreTicks:Math.round(p.time/DT)};
+    validateReplay(rec.finish(p),score);
+  }
+  for(const [id,count,y] of [['nap',10,29.6],['mall',8,15.6]]){
+    for(let cp=0;cp<count;cp++){
+      shortcut(id,cp);
+      shortcut(id,cp,{ground:false,y});
+    }
+    assert.throws(()=>shortcut(id,6,{},true));
+  }
+  assert.throws(()=>shortcut('nap',6,{x:84}));
+  assert.throws(()=>shortcut('nap',6,{y:33.28}));
+  assert.throws(()=>shortcut('mall',6,{x:23}));
+  assert.throws(()=>shortcut('mall',6,{y:13}));
+  assert.throws(()=>shortcut('mall',6,{y:20.9}));
+  assert.throws(()=>shortcut('station',0));
+});
+
 test('mismatched approvals, damaged data and oversize uploads are rejected',()=>{
   const {bytes,score}=run('station');
   assert.throws(()=>validateReplay(bytes,{...score,scoreTicks:score.scoreTicks+1}));

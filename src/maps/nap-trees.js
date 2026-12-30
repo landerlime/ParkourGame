@@ -8,7 +8,7 @@ const colors=[0x537643,0x789049,0x6c8c50,0x63824b,0x89a45a];
 // Camphors along the playing fields. Each limb has its own fork and four
 // overlapping sprays. The uneven margins read against the white sky even
 // from above, without billboards turning to face the runner.
-export function tree({face,contact,rng}){
+export function tree({face,contact,rng},compact=false){
   const next=random(rng()*4294967296);
   const jitter=r=>(next()-.5)*r;
   const angle=next()*tau,spread=.96+jitter(.22),vigor=1+jitter(.17);
@@ -32,7 +32,7 @@ export function tree({face,contact,rng}){
   const fork=offset([0,0,0],angle,1.94+jitter(.31),.12);
   const axis=offset(fork,angle+2.1,.83,.077);
   branch([[0,-.026,0],[.017,.24,0],[.032,1.04,.018],fork,axis],
-    [.244,.154,.127,.111,.085],8,2);
+    [.244,.154,.127,.111,.085],compact?5:8,2);
   contact(1.36,.59);
 
   function tuft(center,radius,base){
@@ -50,6 +50,7 @@ export function tree({face,contact,rng}){
       face([low,lower[i],lower[j]],tint(base,.73+jitter(.14)),center,leaf,core);
       face([lower[i],lower[j],upper[j],upper[i]],tint(base,.94+jitter(.19)),center,leaf,rim);
       face([top,upper[i],upper[j]],tint(base,1.04+jitter(.19)),center,leaf,core);
+      if(compact)continue;
       // Staggered hanging leaves break the straight edges of each tier.
       for(const [p,q,level] of [[lower[i],lower[j],.86],[upper[i],upper[j],1.07]]){
         const rise=p===upper[i]?jitter(.83):-.14-next()*.42;
@@ -65,7 +66,12 @@ export function tree({face,contact,rng}){
     const start=i<2?fork:axis;
     const elbow=offset(start,theta-.27,.62+jitter(.29),length*.37);
     const end=offset(start,theta,(crown?2.07:1.44)+jitter(.72),length*.9);
-    branch([start,elbow,end],[.083,.058,.031],5);
+    branch([start,elbow,end],[.083,.058,.031],compact?3:5);
+    // A single opaque crown per limb keeps the long rows of campus trees cheap.
+    if(compact){
+      tuft(offset(end,theta,.37,.12),1.36+jitter(.41),tint(colors[i%colors.length],vigor));
+      continue;
+    }
     for(let k=0;k<4;k++){
       const dir=theta+k*tau/4+jitter(.66);
       const rise=[.14,.45,.79,.38][k]+jitter(.52);

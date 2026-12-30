@@ -1,13 +1,13 @@
 import {chapter,clamp} from './level.js';
+import {inStageGoal} from './maps/catalog.js';
 import {DT} from './physics.js';
 import {cameraMotion} from './motion.js';
 import {capturePose,applyPose,POSE_WIDTH} from './replay-body.js';
 import {encodeReplay,decodeReplay,MAX_TICKS} from './replay-codec.js';
 
-// Keep the existing save keys. A change to collision geometry or the finish
-// rule needs a new key so a recording never plays through the wrong walls.
+// Keep existing recordings when the geometry and previous routes still match.
 export function courseKey(map=chapter){
-  return ({strand:'best-strand-scenery-5',nap:'best-nap-high-gate-14',
+  return ({strand:'best-strand-scenery-5',nap:'best-nap-diagonal-gate',
     summer:'best-summer-windmills',shift:'best-shift-office'})[map.id]??'best-'+map.id;
 }
 
@@ -112,8 +112,7 @@ function validate({frames,ticks,scoreTicks},map){
   check(last===scoreTicks&&frames[col.time]===0&&(map.pinwheels||ticks===scoreTicks));
 }
 
-// Upload validation must not switch the simulation's active map. A complete
-// recording includes all checkpoints and emits finish only on its last row.
+// Upload validation must not switch the simulation's active map.
 export function validateFinish(bytes,map,options){
   const data=decodeReplay(bytes,courseKey(map),width,options);
   validate(data,map);
@@ -121,7 +120,12 @@ export function validateFinish(bytes,map,options){
   let cp=0;
   for(let i=0;i<=last;i+=width){
     const next=frames[i+col.cp];
-    check(next===cp||next===cp+1);
+    if(map.openFinish&&next===map.stages.length){
+      // Open finishes can be reached from any checkpoint.
+      // Coordinates are rounded to millimetres in the recording.
+      check(i===last&&inStageGoal(map,frames[i+col.x]/scale.x,
+        frames[i+col.y]/scale.y,frames[i+col.z]/scale.z,.001));
+    }else check(next===cp||next===cp+1);
     cp=next;
     check(!!(frames[i+col.events]&finish)===(i===last));
   }

@@ -58,7 +58,8 @@ function walls(b,light,glass){
     const bottom=theme==='mall'&&o.id==='entrance'?-1.12:Math.max(base,chapter.stages?-32:theme==='dream'?-26:-14);
     const center=[o.x,(bottom+heightAt(o,o.x,o.z))/2,o.z];
     const skin=o.skin||defaultSkin;
-    if(o.cut){
+    // Turned rectangles in the finish lane retain their six lightmap islands.
+    if(o.cut&&!o.finishLane){
       const {points,ix,iz}=o.cut;
       center[0]+=ix*.1;center[2]+=iz*.1;
       const cap=points.map(([x,z])=>[x,top,z]);
@@ -94,8 +95,10 @@ function walls(b,light,glass){
       const [ink,kind]=finish[key];
       light.face(b,points,shade===1?ink:tint(ink,shade),kind,center,o);
     };
-    const A=[a,bottom,l],B=[d,bottom,l],C=[d,bottom,r],D=[a,bottom,r];
-    const E=[a,heightAt(o,a,l),l],F=[d,heightAt(o,d,l),l],G=[d,heightAt(o,d,r),r],H=[a,heightAt(o,a,r),r];
+    const [A,B,C,D]=o.cut?o.cut.points.map(([x,z])=>[x,bottom,z]):
+      [[a,bottom,l],[d,bottom,l],[d,bottom,r],[a,bottom,r]];
+    const [E,F,G,H]=o.cut?o.cut.points.map(([x,z])=>[x,top,z]):
+      [[a,heightAt(o,a,l),l],[d,heightAt(o,d,l),l],[d,heightAt(o,d,r),r],[a,heightAt(o,a,r),r]];
     if(skin!=='coffers'&&skin!=='well')face([E,F,G,H],upper);
     if(base>-15)face([A,D,C,B],lower);
     face([A,E,H,D],side);face([B,C,G,F],side);

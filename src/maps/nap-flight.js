@@ -1,3 +1,6 @@
+// Plane of the last blue pier's 向上 plaque, shared with the window wall.
+export const flightEndX=88.5;
+
 // Cut west at the near end of the tiled apron. The open side of each
 // broken gallery faces the next one, with a projecting pier at its end.
 // The last kick leaves the gallery on a diagonal to the same landing strip
@@ -8,7 +11,7 @@ export function flight(g){
     [204,   23.67, 4, 5.2,  3.8,  24.5, 181.7],
     [180.6, 28.5,  4, 5.65, 4.15, 26.5, 156.5],
     [155,   23.67, 4, 6.3,  4.6,  28.5, 128.3],
-    [127,   28.5,  5, 6.8,  5.2,  30.5,  88.5]
+    [127,   28.5,  5, 6.8,  5.2,  30.5,  flightEndX]
   ];
   galleries.forEach(([start,z,n,pitch,width,top,end],row)=>{
     const side=row%2?1:-1;

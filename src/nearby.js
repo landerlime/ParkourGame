@@ -9,7 +9,7 @@ const releaseRange=tileRange+14;
 // buffers, backed by views into that set, never the entire map's vertex buffer.
 export const isStatic=name=>name==='Fixtures'||name==='Architecture'||name==='Signage';
 
-export function packTiles(raw){
+export function packTiles(raw,tilesPerSide=0){
   if(raw.tiles||!isStatic(raw.name))return 0;
   // Signs and walls have very few faces per metre. Larger cells for them
   // avoid issuing a separate draw for each small group of letters or steps.
@@ -33,7 +33,11 @@ export function packTiles(raw){
   const source=new Uint32Array(index.length),ordered=new Uint32Array(index.length);
   let vertex=0,offset=0;
   raw.tiles=[];
-  for(const bucket of buckets.values()){
+  function range(first,start,x0,y0,z0,x1,y1,z1){
+    return {first,end:vertex,start,count:offset-start,bounds:[x0,z0,x1,z1],
+      center:[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],radius:Math.hypot(x1-x0,y1-y0,z1-z0)/2+1};
+  }
+  function pack(bucket){
     const first=vertex,start=offset;
     let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
     for(const triangle of bucket){
@@ -50,8 +54,28 @@ export function packTiles(raw){
         ordered[offset++]=remap[id];
       }
     }
-    raw.tiles.push({first,end:vertex,start,count:offset-start,bounds:[x0,z0,x1,z1],
-      center:[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],radius:Math.hypot(x1-x0,y1-y0,z1-z0)/2+1});
+    raw.tiles.push(range(first,start,x0,y0,z0,x1,y1,z1));
+    if(tilesPerSide)return [x0,y0,z0,x1,y1,z1];
+  }
+  if(tilesPerSide){
+    // Keep nearby tiles contiguous within a larger region. Long views can
+    // then cull entire regions without a second copy of the vertex arrays.
+    const regions=new Map();
+    for(const [key,bucket] of buckets){
+      const area=key==='wide'?key:key.split(',').map(v=>Math.floor(v/tilesPerSide)).join(',');
+      if(!regions.has(area))regions.set(area,[]);
+      regions.get(area).push(bucket);
+    }
+    raw.regions=[];
+    for(const region of regions.values()){
+      const first=vertex,start=offset;
+      const boxes=region.map(pack);
+      const min=[0,1,2].map(i=>Math.min(...boxes.map(b=>b[i])));
+      const max=[3,4,5].map(i=>Math.max(...boxes.map(b=>b[i])));
+      raw.regions.push(range(first,start,...min,...max));
+    }
+  }else{
+    for(const bucket of buckets.values())pack(bucket);
   }
   raw.index=vertex<65535?new Uint16Array(ordered):ordered;
   let extra=raw.index.byteLength-index.byteLength;

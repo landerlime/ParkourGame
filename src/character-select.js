@@ -11,7 +11,10 @@ const icon=path=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const card=([id,name])=>`<button class="runnerCard" data-skin="${id}">
   ${portraits[id]?`<img alt="" src="${portraits[id]}" draggable="false">`:
     '<span class="runnerWordmark" aria-hidden="true" lang="en">Run<br>Your<br>Way</span>'}
-  <span class="runnerCaption"><span>${name}</span><small></small></span>
+  <span class="runnerCaption">
+    ${id==='pilot'?'<b>专属 UI · 专属音效</b>':''}
+    <span>${name}</span><small></small>
+  </span>
 </button>`;
 
 export class CharacterSelect{

@@ -77,6 +77,8 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.ok(html.includes('智能跑墙')&&html.includes('经典跑墙'));
   for(const label of ['陀螺仪转向','陀螺仪水平灵敏度','陀螺仪垂直灵敏度'])assert.ok(html.includes(label));
   assert.ok(html.includes('跑墙视角回正')&&html.includes('操作按键'));
+  for(const label of ['垂直攀爬触发角度','蹬墙换墙','平地攀爬','重置角度'])assert.ok(html.includes(label));
+  assert.ok(html.includes('>视角</text>'));
   assert.ok(html.includes('恢复默认按键')&&html.includes('下蹲 / 滑铲')&&html.includes('左 Shift'));
   assert.match(html,/["']ShiftLeft["']/);
   assert.doesNotMatch(html,/操作指南|C \/ Ctrl/);
@@ -114,6 +116,9 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.ok(game);
   assert.deepEqual(Object.keys(files),['index.html',game]);
   assert.match(entry,/\/toy\/app\/sdk\/toy-sdk\.js/);
+  const loading=entry.slice(0,entry.indexOf('<script id="game"'));
+  for(const api of ['onContainerChange','setContainerMode','immersive','landscape'])
+    assert.ok(loading.includes(api),'Toy startup must handle '+api+' before the game downloads');
   assert.match(entry,/name="unlock-author-mid" content="[1-9]\d*"/);
   assert.match(entry,/name="unlock-video-bvid" content="BV[0-9A-Za-z]{10}"/);
   assert.doesNotMatch(entry,/\/\*(?:GAME|STYLE)\*\/|playtest|全图测试/);

@@ -10,29 +10,16 @@ uniform sampler2D flatWindows,leaves,plaster,grassScan,roadScan,brickScan,paveme
 #endif
 
 uniform float mirrorClip,passage;
-#if defined(POOL) || defined(MALL) || defined(NAP)
+#if defined(POOL) || defined(MALL)
 uniform sampler2D reflection;
 uniform mat4 mirrorVP;
 #endif
 #ifdef MALL
 uniform sampler2D floorTile,plaster,apartments,shops;
-#endif
-#if defined(MALL) || defined(NAP)
 uniform float mirrorFloor;
 #endif
 #ifdef NAP
 uniform sampler2D grassScan,rubberScan,cementScan,patinaScan;
-// World-space impacts keep their rings fixed on the paving as the camera turns.
-vec2 drops(vec2 pos,float phase){
-  vec2 uv=pos*2.65;
-  vec2 cell=floor(uv);
-  float seed=hash21(cell);
-  float life=fract(time*1.18+phase+seed*12.);
-  vec2 q=fract(uv)-.5+.33*(vec2(seed,hash21(cell+13.5))-.5);
-  float d=length(q);
-  float v=d-.32*life;
-  return q/max(.01,d)*(sin(v*113.)*exp(-680.*v*v)*(1.-life)*smoothstep(.0,.12,life));
-}
 #endif
 float joint(float p,float r){
   float a=clamp(.6*fwidth(p),.0001,.5);
@@ -163,7 +150,9 @@ vec3 finishPrint(vec3 c){
   #endif
 }
 void main(){
-  if(P.y<mirrorClip)discard;
+  #ifndef NAP
+    if(P.y<mirrorClip)discard;
+  #endif
   vec3 n=normalize(N),an=abs(n),delta=P-cameraPosition;
   float dist=length(delta);
   vec3 ray=delta/max(.001,dist);

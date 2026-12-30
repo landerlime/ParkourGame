@@ -89,7 +89,7 @@ for(const id of ['nap','mall']){
     p.newRun();
     assert.deepEqual([p.cp,p.time,p.falls,p.complete,p.x,p.y,p.z,p.yaw],[0,0,0,false,0,0,0,chapter.stages[0].yaw]);
   });
-  test(id+' 掠过、跳段和直接踩到终点不能存档，失足回上一段',()=>{
+  test(id+' 掠过或跳段不会存档，失足回上一段',()=>{
     selectLevel(id);
     const p=new Runner();
     const contact=(x,y,z,ground)=>{
@@ -99,7 +99,6 @@ for(const id of ['nap','mall']){
     const [start,next,third]=chapter.stages;
     contact(next.x,next.y,next.z,false);
     contact(third.x,third.y,third.z,true);
-    contact(...chapter.gate.slice(0,3),true);
     assert.ok(!p.complete&&p.cp===0);
     contact(next.x,next.y,next.z,true);
     assert.equal(p.cp,1);
@@ -223,7 +222,8 @@ test('电铃下滑铲和绕铃起步都能交替蹬墙，带速落上高处红�
 
 test('教室里漏掉第二蹬可爬上窗沿补救，再从悬墙接回红跑道',()=>{
   const [path]=afterSections,second=path.filter(step=>step[2]==='k')[1];
-  const {p,walls}=campusRun(8,path.map(step=>step===second?step.slice(0,2):step),9);
+  // Stay on the second wall a little longer to face the lowered sill.
+  const {p,walls}=campusRun(8,path.map(step=>step===second?[132.4,step[1]]:step),9);
   assert.ok(walls.includes('pitch-wall'));
   assert.equal(p.support.id,'referee');
 });
@@ -235,6 +235,12 @@ test('直跳或漏掉窗外的蹬墙会跌回球场或飞出边线，坠入云�
   const misses=route.filter(a=>a[2]==='k').slice(3);
   for(const step of [null,...misses]){
     const path=step?route.map(a=>a===step?a.slice(0,2):a):straight;
+    // A late approach can now land on the referee deck without the last
+    // kick. Leave the preceding wall earlier to test the out-of-bounds fall.
+    if(step===misses.at(-1)){
+      path[path.indexOf(misses.at(-2))]=[148.6,63.27,'k'];
+      path[path.length-2]=[167,60.5];
+    }
     const p=new Runner(),bot=new Pilot([[s.x,s.z],...path]);
     p.cp=8;p.safe={...s,body:floorAt(s.x,s.y,s.z)};p.spawn();
     for(let n=0;n<8/DT&&p.y>=4&&p.support?.id!=='football-field';n++)p.tick(bot.drive(p));
@@ -261,15 +267,14 @@ test('校园低处有实体就能着地，进度不因落在草地上改变',()=
   }
 });
 
-test('无墙教室的白砖跳台接缝可踩，收短和收窄的边缘没有残留地面',()=>{
+test('气球落点到无墙教室全程等宽 1.5 米，接缝可踩且两边没有残留地面',()=>{
   selectLevel('nap');
   for(const x of [40.71,40.72,40.73,47,49.21,49.22,49.23,52.41]){
     assert.equal(floorAt(x,4.5,10)?.top,4.5);
   }
   assert.equal(floorAt(52.43,4.5,10),null);
-  // Sample both edges at the root, halfway up the taper, and between the balloons.
-  for(const [x,lo,hi] of [[40.73,6.35,11.5],[44.97,7.8,11.125],[50.82,9.25,10.75]]){
-    for(const [z,inward] of [[lo,.01],[hi,-.01]]){
+  for(const x of [40.73,44.97,49.21,49.22,50.82,52.41]){
+    for(const [z,inward] of [[9.25,.01],[10.75,-.01]]){
       assert.equal(floorAt(x,4.5,z+inward)?.top,4.5);
       assert.equal(floorAt(x,4.5,z-inward),null);
     }
