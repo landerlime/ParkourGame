@@ -89,7 +89,6 @@ test('a continuous wall grants a single bonus, alternating walls grant one per t
   }
   p.newRun();
   close(p.boost,0);
-  close(p.jetTime,0);
 });
 
 function hudNodes(t){

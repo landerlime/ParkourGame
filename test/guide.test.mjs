@@ -14,12 +14,13 @@ function embedded(file,pattern){
 test('the offline field guide is generated from the current collision models and movement controller',()=>{
   const data=embedded('CourseGuide.html',/const \{courses,actions,tests\}=(.*);/);
   assert.deepEqual(data,JSON.parse(JSON.stringify(measure())),'run pnpm guide to refresh the guide');
-  assert.equal(data.courses.flatMap(c=>c.lines).length,17);
-  const [race]=data.courses;
-  assert.equal(race.id,'race');
-  assert.deepEqual(race.marks.map(m=>m.length),[4,13,18,3]);
-  assert.equal(race.lines[2].events.filter(v=>v[1]==='marble').length,3);
-  assert.ok(race.lines[2].practice);
+  assert.deepEqual(data.courses.map(c=>[c.id,c.lines.length]),[
+    ['pool',4],['backrooms',4],['dream',4],['loop',2]
+  ]);
+  for(const course of data.courses)for(const line of course.lines){
+    assert.ok(line.title&&line.time>0&&line.metres>0);
+    assert.equal(line.trace.at(-1)[0],line.time);
+  }
   assert.equal(data.tests.length,33);
   const clean=data.tests.filter(t=>t.low>1250);
   assert.equal(clean.length,15);

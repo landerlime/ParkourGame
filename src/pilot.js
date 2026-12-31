@@ -4,7 +4,6 @@
 import {DT} from './physics.js';
 import {clamp,chapter} from './level.js';
 import {runs} from './maps/runs.js';
-import {raceLine} from './maps/race-line.js';
 export const example=[
   [0,0],[0,13,'j'],[-.84,29],[-.8,37,'s',1.8],[.18,43],[.55,55,'j',1],
   [.66,64],[3.7,69.7],[17,70],[23,70],[24.98,73],[24.98,87.6,'j'],
@@ -18,7 +17,7 @@ export const example=[
   [-1.5,386],[-.18,397],[0,424]
 ];
 export class Pilot{
-  constructor(plan=chapter.id==='race'?raceLine:runs[chapter.id]||example){this.plan=plan;this.i=1;this.duck=0;this.hops=0}
+  constructor(plan=runs[chapter.id]||example){this.plan=plan;this.i=1;this.duck=0;this.hops=0}
   drive(p){
     const path=this.plan,wasDucking=this.duck>0;
     let action='',targetX,targetZ;

@@ -4,7 +4,7 @@ import {LightAtlas} from './lightmap.js';
 // Procedural props are sizeable too. Import only those used by this course.
 let meadow,poolFixture,relics,surroundings,glyphs;
 export async function prepareScenery(id){
-  if(typeof __DEV__==='undefined'&&id==='dream')({meadow}=await import('./village.js'));
+  if(id==='dream')({meadow}=await import('./village.js'));
   if(id==='strand')({poolFixture}=await import('./poolside.js'));
   if(['nap','mall','summer','station','shift','dusk','monument'].includes(id)){
     const [objects,background]=await Promise.all([import('./relics.js'),import('./surroundings.js')]);
@@ -28,7 +28,7 @@ const finish={
   lime:[0xe2d8bd,82],oldTile:[0xe2ded0,83],jade:[0x47867b,84],paving:[0xc7bda8,85],
   yard:[0xaca898,86],terracotta:[0xbb5b39,87],tin:[0x90aea7,88],slats:[0x91a19a,89],
   porcelain:[0xf2e8d9,84],brick:[0xbd7958,87],
-  veranda:[0xeaddbc,62],concrete:[0xc9c9bc,63],
+  veranda:[0xeaddbc,62],concrete:[0xc9c9bc,63],blueConcrete:[0x3e7086,64],
   grass:[0x93b34e,11],track:[0xb7533d,50],chalk:[0x23595a,51],schoolTile:[0xe7e3cf,52],
   sand:[0xbeba9e,53],paint:[0xc9b686,54],metal:[0x8b908d,55],
   arcade:[0xc7ba98,56],marble:[0xe0d5bd,57],sign:[0x9d3228,58],ceiling:[0xb4ae93,59],
@@ -124,7 +124,7 @@ function digit(box,num,z,y,x,size,col){
     box(x,y+dy,z+dz,.012,(vertical?.49:.076)*size,(vertical?.076:.53)*size,col,21);
   }
 }
-export function furnish(b,water,atlas,glare,add,items=decor){
+export function furnish(b,water,atlas,glare,items=decor){
   const rng=random(737);
   for(const {type,x,y,z,q,args} of items){
     if(type==='poolside'){
@@ -134,7 +134,7 @@ export function furnish(b,water,atlas,glare,add,items=decor){
         (u,v,r,strength)=>atlas.contact(floor,u,v,r,strength));
       continue;
     }
-    const [a,d,f]=args;
+    const [a,d]=args;
     const offset=(u,v,t)=>[x+[u,t,-u,-t][q],y+v,z+[t,-u,-t,u][q]];
     const box=(u,v,t,w,h,e,c,k=20)=>b.box(...offset(u,v,t),q%2?e:w,h,q%2?w:e,c,k);
     const beam=(p,r,w,h,c,k=20)=>b.beam(offset(...p),offset(...r),w,h,c,k);
@@ -146,30 +146,6 @@ export function furnish(b,water,atlas,glare,add,items=decor){
     if(type==='water'||type==='finish-pool'){
       water.face([[x-a/2,y,z-d/2],[x+a/2,y,z-d/2],[x+a/2,y,z+d/2],[x-a/2,y,z+d/2]],0x479ca7,type==='finish-pool'?1:0,[x,y-1,z]);
     }
-    if(type==='vault'){
-      // Smooth soffit, a deep return on either side, and an inset band of
-      // celadon tiles. The downward tangent at the ends meets both piers.
-      const [r,h,depth,top,num]=args,steps=48;
-      const arc=(i,t,rim=0)=>offset((r+rim)*Math.cos(i*Math.PI/steps),(h+rim)*Math.sin(i*Math.PI/steps),t);
-      const fill=0xe1e1d4,band=0x88a9a4;
-      for(let i=0;i<steps;i++){
-        const t=(i+.5)*Math.PI/steps;
-        const center=offset(r*Math.cos(t),h+.32,depth/2);
-        b.face([arc(i,0),arc(i,depth),arc(i+1,depth),arc(i+1,0)],0xcdd4c9,20,center);
-        for(const v of [0,depth]){
-          const p=arc(i,v),s=arc(i+1,v);
-          b.face([p,s,[s[0],y+h,s[2]],[p[0],y+h,p[2]]],fill,20,center);
-          const j=v===0?-.012:depth+.012;
-          b.face([arc(i,j,.016),arc(i+1,j,.016),arc(i+1,j,.22),arc(i,j,.22)],band,20,center);
-        }
-      }
-      if(num){
-        const size=Math.min(1.55,(top-h)*.58),col=0x32696c;
-        const label=(u,v,t,w,e,l,c)=>box(t,v,u,l,e,w,c,20);
-        digit(label,0,-size*.4,h+.37+size*.58,-.017,size,col);
-        digit(label,num,size*.4,h+.37+size*.58,-.017,size,col);
-      }
-    }
     if(type==='touchline'){
       for(let i=0;i<22;i++)for(let row=0;row<2;row++)
         box(a*((i+.5)/22-.5),.006,(row-.5)*.24,a/22,.012,.24,(i+row)%2?0x39666b:0xd4d7c9);
@@ -180,24 +156,6 @@ export function furnish(b,water,atlas,glare,add,items=decor){
       for(let i=0;i<count;i++)
         box(a*((i+.5)/count-.5),.016,0,.033,.014,.155,0xb0bbb2,25);
       box(0,.009,.17,a,.018,.114,0x769c98);
-    }
-    if(type==='jet'||type==='springboard'){
-      const spring=type==='springboard';
-      box(0,.008,0,2.3,.016,2.3,0x467579);
-      box(0,.016,0,2.08,.016,2.08,0x255255);
-      for(let i=-7;i<=7;i++)
-        box(0,.03,i*.135,2,.023,spring?.106:.069,spring?0xb1d9d1:0x7cafa6);
-      if(spring){
-        for(const radius of [.44,.67]){
-          const rim=i=>[Math.sin(i*.2618)*radius,.05,Math.cos(i*.2618)*radius];
-          for(let j=0;j<24;j++)beam(rim(j),rim(j+1),.057,.024,0x427077);
-        }
-      }else for(const v of [-.58,.58])box(v,.047,0,.09,.012,1.95,0xeee6cd);
-    }
-    if(type==='marble'){
-      const ball=new Batch();
-      sphere(ball,x,y,z,.34,0x923932);
-      add(ball,'Porcelain '+a);
     }
     if(type==='grille'){
       for(const h of [0,-.46]){
@@ -284,7 +242,7 @@ export function scenery(add,glare){
   const glass=new Batch();
   walls(b,light,glass);
   if(glass.p.length)add(glass,'Office glazing');
-  furnish(props,water,light,glare,add);
+  furnish(props,water,light,glare);
   if(chapter.stages||chapter.pinwheels){
     if(chapter.stages)surroundings(props,light,glare);
     relics(props,light,glare,add);

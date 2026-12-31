@@ -8,8 +8,6 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "playtest": "node scripts/playtest.mjs",
-    "race:check": "node scripts/unity/import.mjs",
-    "race:apply": "node scripts/unity/import.mjs --apply",
     "guide": "node scripts/course-guide.mjs",
     "test": "node --test test/*.test.mjs"
   },

@@ -60,7 +60,8 @@
     // photographic scans are in display space like the rest of the atlas.
     vec2 wash=uv*.143+vec2(.04,-.016)*macro;
     // Only the track and paved floors use rubber grain and wet patches.
-    bool masonry=k==52||k==32||k==29||k==62||k==63||k==53||k==54||k==18||k==13||k==51;
+    bool blueConcrete=k==64;
+    bool masonry=k==52||k==32||k==29||k==62||k==63||k==53||k==54||k==18||k==13||k==51||blueConcrete;
     bool paved=masonry||k==50;
     bool woodSurface=k==15||k==48;
     bool glassSurface=k==37||k==44||k==60;
@@ -125,15 +126,15 @@
         c=mix(c,vec3(.92,.914,.821),sat(max(mark,lane)*(.86+grainMask*.95+film)));
       }
     }else if(masonry){
-      bool tile=k==52||k==32,wall=an.y<.4,paint=k==51;
+      bool tile=k==52||k==32,wall=an.y<.4;
       vec2 grid=uv/(tile?(wall?vec2(.21,.104):vec2(.31)):vec2(2.48,3.98));
       jointMask=joint(grid,tile?.019:.002);
-      if(wall){
+      if(wall||blueConcrete){
         float stripe=tile?4.6:4.;
         float base=mod(P.y-(k==62?.5:0.),stripe);
         float band=1.-smoothstep(1.12,1.148,base+grit*.14);
         float line=1.-smoothstep(.004,.025,abs(base-1.215)+fwidth(P.y)*.32);
-        if(paint)c=vec3(.156,.302,.311);
+        if(k==51)c=vec3(.156,.302,.311);
         else if(k==63||k==53||k==54||k==18){
           // Blanked-in outside bays and piers receive a coarser grey render.
           float seam=joint(uv/vec2(1.26,3.98),.004);
@@ -141,7 +142,8 @@
           c=mix(V.rgb,vec3(.639,.652,.625),.76)*(.9+.09*course-.19*seam);
         }else{
           float chip=smoothstep(.064,.155,film+grit*1.03-.08*(1.-shadow));
-          float coat=sat(band+.81*line)*(1.-chip*.71);
+          // The beams wear the same weathered blue across every face.
+          float coat=(blueConcrete?1.:sat(band+.81*line))*(1.-chip*.71);
           c=mix(vec3(.807,.816,.776),vec3(.244,.441,.524),coat);
         }
         float waterStain=shadow*.24;
@@ -153,7 +155,7 @@
         }else waterStain+=.05;
         c*=(1.-waterStain)*(1.+1.56*grit+.69*film);
       }else{
-        if(!paint)c=tile?vec3(.648,.666,.639):vec3(.61,.62,.581);
+        if(k!=51)c=tile?vec3(.648,.666,.639):vec3(.61,.62,.581);
         c*=.88+1.72*grit+.65*film+grainMask*.43;
         glaze=tile?.84:.59;
       }
@@ -191,7 +193,7 @@
     ambient*=.636+.42*lightSide+.168*n.y;
     ambient+=vec3(.075,.081,.067)*max(0.,-n.y);
     vec3 illum=ambient*pow(max(.1,occlusion),1.18)+vec3(.221,.203,.169)*direct*exposure;
-    if(k==29||k==52||k==62||k==63)illum+=light.y*vec3(.181,.246,.196);
+    if(k==29||k==52||k==62||k==63||blueConcrete)illum+=light.y*vec3(.181,.246,.196);
     c*=illum;
     c+=vec3(.68,.83,.87)*spec*(.49*sparkle*direct+.31*edge)*exposure;
     if(k==38||k==40||k==42||k==43)c=V.rgb*(1.02+.081*macro);

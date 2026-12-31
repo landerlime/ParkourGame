@@ -56,6 +56,7 @@ function trackWing({box},corner){
   // Stop level with the 向上 sign, leaving the side gap open.
   box('track-base',flightEndX,corner.x0,base.z0,base.z1,base.base,base.top,'concrete');
   rooms(flightEndX,corner.x0,first.top);
+  return first.z1;
 }
 
 export function afterClass(g){
@@ -63,7 +64,7 @@ export function afterClass(g){
   box('bell-frame',bellX,bellX+1.2,59.6,62.25,9.19,11.73,'wood');
   for(const z of [59.3,62.25])box('bell-post',bellX,bellX+1.2,z,z+.3,8,11.73,'wood');
   const corner=pitchWall(g);
-  trackWing(g,corner);
+  const wingFace=trackWing(g,corner);
 
   // Two low classroom walls lead to the elevated opening.
   box('board-bank',123,130.5,63.6,64.6,8,15,'schoolTile');
@@ -110,16 +111,25 @@ export function afterClass(g){
   }
   laneDeck('last-gallery',92,105.1,37.45,42.55,13.4,.72,'schoolTile');
   laneDeck('home-door',76,86,37,43,14,.72,'grass');
+  // Randomized once between window rows so runs and replays share the same beams.
+  const beamTops=[24.75,32.64,28.38],beamHalfWidth=1.615/2;
   for(const [j,[x,z,n]] of [[159,43.36,3],[140,36.64,3],[122,43.36,3],[103,36.64,2]].entries()){
     const wall=j<2?panel:lanePanel;
     for(let i=0;i<n;i++){
       const u=x-5.45*i;
       // The wall by the June 29 calendar ends just past the first desk.
       const [far,near]=j===3&&i===0?[117.8,126]:[u-4.1,u];
-      wall('parapet',far,near,z>40?z:z-1.3,z>40?z+1.3:z,7,19.5+j*.7,i===n-1?'schoolTile':'school');
+      const strip=wall('parapet',far,near,z>40?z:z-1.3,z>40?z+1.3:z,7,19.5+j*.7,i===n-1?'schoolTile':'school');
+      if(j===1){
+        const top=beamTops[i];
+        box('parapet-beam',strip.x-beamHalfWidth,strip.x+beamHalfWidth,wingFace,strip.z0,top-1.02,top,'blueConcrete');
+      }
     }
     const u=x-(n-1)*5.45-6.95;
-    wall('parapet-stop',u-1.1,u,z>40?z-1.57:z-1.3,z>40?z+1.3:z+1.57,7,20+j*.7,'chalk');
+    // Widen the June 29 backing equally on both sides, up to the diagonal wall's height.
+    const [left,right]=z>40?[z-1.57,z+1.3]:[z-1.3,z+1.57];
+    const margin=j===1?.2:0,top=j===1?21.6:20+j*.7;
+    wall('parapet-stop',u-1.1,u,left-margin,right+margin,7,top,'chalk');
     const v=z>40?z-.15:z+.15;
     const [px,pz]=j<2?[u,v]:finishPoint(u,v);
     g.prop('relic',px,15.87+sillHeight,pz,'last-week',j<2?-Math.PI/2:finishYaw,1,j);

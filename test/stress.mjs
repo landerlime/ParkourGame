@@ -1,11 +1,8 @@
 // Extra coverage for input transitions. No renderer or reference files.
 // Start at real route contacts, then deviate from the demonstration.
 import {Runner,tune} from '../src/physics.js';
-import {selectLevel,chapter,pass,floorAt} from '../src/level.js';
+import {selectLevel,chapter,pass} from '../src/level.js';
 import {runs} from '../src/maps/runs.js';
-import {raceLine} from '../src/maps/race-line.js';
-import {boards,jets} from '../src/maps/race.js';
-import {landingLine} from './race-lines.mjs';
 import {paths,travel} from './routes.mjs';
 import {options} from './map-lines.mjs';
 
@@ -19,9 +16,9 @@ import {MallPilot} from './mall-line.mjs';
 import {summerLine} from './summer-line.mjs';
 
 const starts=[];
-for(const id of ['city',...Object.keys(runs),'race','strand']){
+for(const id of ['city',...Object.keys(runs),'strand']){
   selectLevel(id);
-  const plans=id==='strand'?[strandLine]:id==='city'?Object.values(paths):id==='race'?[raceLine,landingLine]:[runs[id],...options[id]];
+  const plans=id==='strand'?[strandLine]:id==='city'?Object.values(paths):[runs[id],...options[id]];
   for(const path of plans){
     const {p}=travel(path,false,(p,i)=>{
       if(i%101||!p.ground||!p.hasClearance(p.x,p.z,p.y,tune.height))return;
@@ -51,11 +48,6 @@ for(const [id,line] of [['nap',[...napSections,...afterSections].flat()],['nap',
     p.tick(bot.drive(p));
   }
   if(!p.complete||p.falls)throw Error('无法完成路线 '+id);
-}
-// Probe both tiers of the court instead of only testing the circuit.
-selectLevel('race');
-for(const [x,z,y] of [...boards,...jets]){
-  starts.push({id:'race',phase:0,pose:{x,y,z,floor:y,fallPeak:y,support:floorAt(x,y,z),vz:tune.ground}});
 }
 const seeds=[10,123,436,553,842,910,1231,4444,10001,13312,97321,986260];
 const forwards=[1,1,1,1,-1,0],sides=[1,-1,0,0,0];

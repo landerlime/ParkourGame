@@ -9,7 +9,7 @@ import path from 'node:path';
 const here=fileURLToPath(import.meta.url);
 const options=(dev,web)=>({
   bundle:true,write:false,target:'es2020',minify:!dev,legalComments:'none',charset:'utf8',
-  loader:{'.glsl':'text','.wav':web?'file':'binary','.mp3':web?'file':'binary',
+  loader:{'.css':'text','.glsl':'text','.wav':web?'file':'binary','.mp3':web?'file':'binary',
     '.bin':web?'file':'binary','.webp':web?'file':'dataurl','.woff2':'dataurl'},
   define:{__STRAND_CRY__:JSON.stringify(existsSync('assets/strand-cry.wav')),__DEV__:JSON.stringify(dev),__WEB__:JSON.stringify(web)}
 });

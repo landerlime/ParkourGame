@@ -7,7 +7,8 @@ const releaseRange=tileRange+14;
 // Group complete triangles after lightmap UVs have been baked. Keep one packed
 // set of attributes for both quality modes. Each nearby tile gets its own GPU
 // buffers, backed by views into that set, never the entire map's vertex buffer.
-export const isStatic=name=>name==='Fixtures'||name==='Architecture'||name==='Signage';
+export const isStatic=name=>name==='Fixtures'||name==='Architecture'||name==='Signage'||
+  name.startsWith('Quarter ')||name.startsWith('City ')||name.startsWith('Meadow ');
 
 export function packTiles(raw,tilesPerSide=0){
   if(raw.tiles||!isStatic(raw.name))return 0;

@@ -1,6 +1,6 @@
 import {chapter} from './level.js';
 
-const actions={jump:'连跳奖励',slide:'滑铲奖励',wall:'接墙奖励',vault:'完美翻越',jet:'加速带'};
+const actions={jump:'连跳奖励',slide:'滑铲奖励',wall:'接墙奖励',vault:'完美翻越'};
 const yellowCombo=4,redCombo=8;
 const limit=(n,max)=>Math.max(-max,Math.min(max,n));
 // Separate phases keep the two instruments independent. The race clock

@@ -1,5 +1,5 @@
 import {clamp,smooth,nearby,heightAt,floorAt,spawnFloor,stations,FINISH,chapter,courseDistance,selectLevel} from './level.js';
-import {laps,ringAngle,wrap,raceSplits,inStageGoal} from './maps/catalog.js';
+import {laps,ringAngle,wrap,inStageGoal} from './maps/catalog.js';
 import {contactFace,faceGap,onFace,faceDepth,probeFace} from './facets.js';
 import {wallVelocity,wallCrest,wallTurnStep,hopGrade,turnRoll,landingBand,landingMotion} from './motion.js';
 import {brakeToRest,integrateInput,projectInput} from './steering.js';
@@ -17,13 +17,13 @@ export const tune = Object.freeze({
   chainWindow: .10, chainBoost: .85,
   rewardBuffer: .1, perfectPress: .034, boostRetention: .2, boostLimit: 10,
   dropSlideHeight: 4, dropSlideBuffer: .25,
-  groundDecay: .8, hopDecay: .16, missedHopDecay: 1, wallDecayDelay: .35, wallDecay: .22, jetHold: .5,
+  groundDecay: .8, hopDecay: .16, missedHopDecay: 1, wallDecayDelay: .35, wallDecay: .22,
   wallReach: 1.48, sideTrace: .75, frontTrace: .8, faceClimb: .85, wallOutward: Math.sin(Math.PI/3),
   wallSpan: 1.6, footReach: .25, wallHeight: 1.36, frontFacing: .76, climbHeight: 1.55,
   vaultHeight: 1.18, vaultDepth: 1.30,
   groundWallAngle: 8, groundWallDelay: .20,
   transferClimb: Math.cos(transferDegrees*Math.PI/180),
-  reboundSpeed: 9, reboundLock: .35, wallRegrip: .20, wallLost: .2, wallCancel: .8,
+  reboundSpeed: 9, reboundHeight: 1.54, reboundLock: .35, wallRegrip: .20, wallLost: .2, wallCancel: .8,
   wallBuffer: .1, wallJumpGrace: .12,
   wallBase: 12, wallBoost: 1, climbRunTime: .60, wallReverse: Math.sin(2*Math.PI/180),
   wallLift: 2, wallSink, wallSettle, wallPlant: .012,
@@ -107,11 +107,14 @@ export class Runner {
     return !!this.lostWall?.kicked&&!sameFace(this.lostWall,o,dx,dz);
   }
   newRun() {
-    if(chapter.id==='loop')selectLevel('loop');
+    // A runner can change teams mid-round. Race restarts always use the
+    // standard profile, independent of the other runners sharing this map.
+    this.motion=tune;
+    if(chapter.id==='loop'&&!chapter.tag)selectLevel('loop');
     this.lap=this.winding=0;this.circuitSign=1;
     this.cp=0;
-    this.marbles=0;
     this.pinwheels=0;
+    this.catAt=null;
     this.installed=chapter.pinwheels?.map(()=>-1);
     this.held=[];
     this.mount=null;
@@ -139,7 +142,6 @@ export class Runner {
     const s=this.safe;
     this.winding=s.winding||0;
     this.support=s.body;this.stableTime=0;
-    this.insert=null;
     this.x=s.x; this.y=s.y; this.z=s.z;
     this.vx=this.vy=this.vz=0; this.yaw=s.yaw;
     this.pitch=-.021;this.caught=null;this.rebound=0;this.scramble=this.dropWall=null;this.landed=0;this.jumpAge=2;
@@ -156,7 +158,7 @@ export class Runner {
     this.roll=this.impact=this.impactV=this.kick=this.raise=this.lean=0;
     this.lastYaw=this.yaw;this.bank=this.turnRate=this.gait=this.running=this.slideView=0;
     this.landing=null;this.landingY=this.landingPitch=this.landingRoll=0;
-    this.pressGrade=this.boost=this.jetTime=this.contactSpeed=this.contactBoost=0;
+    this.pressGrade=this.boost=this.contactSpeed=this.contactBoost=0;
     this.aimX=this.aimZ=this.airLimit=this.slideLimit=0;
     this.airAdjustLeft=null;
     this.eye=1.61;
@@ -195,7 +197,7 @@ export class Runner {
     const running=(this.ground||this.wall)&&!this.low&&!this.vault;
     // The full ground stride was introducing a second apparent apex.
     // Preserve the lean and foot rhythm but let the wall arc drive height.
-    const strength=this.wall ? .12*clamp(Math.abs(this.vy)/tune.wallLift) :
+    const strength=this.wall ? .12*clamp(Math.abs(this.vy)/this.motion.wallLift) :
       running?Math.min(2,Math.hypot(this.speed,this.vy)/10):0;
     this.running=ease(this.running,strength,strength>this.running?14:20);
     this.gait=this.running>.001?this.gait+DT:0;
@@ -214,7 +216,7 @@ export class Runner {
     if(this.wall)this.yaw+=wallTurnStep(this.wall,this.yaw,this.pitch,align,DT);
     this.lastYaw=this.yaw;
     this.turnRate=ease(this.turnRate,yawStep/DT,32);
-    const look=turnRoll(this.turnRate*180/Math.PI/120,Math.hypot(this.speed,this.vy)/tune.ground);
+    const look=turnRoll(this.turnRate*180/Math.PI/120,Math.hypot(this.speed,this.vy)/this.motion.ground);
     const tilt=this.wall?this.wall.side*Math.PI/12:0;
     this.bank=ease(this.bank,this.wall||this.scramble||this.vault?0:look*(this.slide?.8:1),7);
     this.roll=ease(this.roll,tilt,7);
@@ -244,14 +246,14 @@ export class Runner {
     return !nearby(x,z,this.cp).some(o=>overlaps(o,y,h,x,z)&&footprint(x,z,o,contactRadius));
   }
   // Fixed-height launch. The half step compensates for semi-implicit gravity.
-  launch(height=tune.jumpHeight,fromGround=false){
+  launch(height=this.motion.jumpHeight,fromGround=false){
     this.groundLaunch=fromGround;
     this.jumpAge=0;this.jumped=true;this.chainReady=false;this.landed=this.queuedSlide=0;
     // Decide at takeoff, never after a collision or a midair reversal.
     const speed=this.speed;
-    const adjust=fromGround&&this.ground&&!this.slideJump&&speed<tune.airAdjustThreshold;
-    this.airAdjustLeft=adjust?tune.airAdjustDistance:null;
-    this.airLimit=adjust?tune.airAdjustSpeed:Math.min(speed,tune.ground);
+    const adjust=fromGround&&this.ground&&!this.slideJump&&speed<this.motion.airAdjustThreshold;
+    this.airAdjustLeft=adjust?this.motion.airAdjustDistance:null;
+    this.airLimit=adjust?this.motion.airAdjustSpeed:Math.min(speed,this.motion.ground);
     this.vy=Math.sqrt(2*tune.gravity*height)+tune.gravity*DT*.5;
   }
   updateContact(){
@@ -267,10 +269,10 @@ export class Runner {
   // Surface speed (a slide, slope or wall) is temporary. Only the part
   // earned by chaining can raise the next surface's base speed.
   addBoost(amount){
-    this.boost=Math.min(tune.boostLimit,this.boost+amount);
+    this.boost=Math.min(this.motion.boostLimit,this.boost+amount);
   }
   decayBoost(speed,keep){
-    this.boost=Math.min(Math.max(0,speed-tune.ground),this.boost*keep);
+    this.boost=Math.min(Math.max(0,speed-this.motion.ground),this.boost*keep);
     if(this.boost<.001)this.boost=0;
   }
   decayAirSpeed(){
@@ -278,27 +280,27 @@ export class Runner {
     // the next jump is already buffered. Pay the full launch frame first.
     if(this.lostWall||this.jumpAge===0)return;
     const speed=this.speed;
-    if(speed<=tune.ground){this.boost=0;return}
+    if(speed<=this.motion.ground){this.boost=0;return}
     // Both horizontal speed and the transferable bonus follow the same
     // curve. No late-flight penalty while a perfect hop is in progress.
     const keep=this.hopRetention??boostRetentionPerStep;
-    const next=tune.ground+(speed-tune.ground)*keep;
+    const next=this.motion.ground+(speed-this.motion.ground)*keep;
     const k=next/speed;
     this.vx*=k;this.vz*=k;
     this.decayBoost(next,keep);
   }
   canRewardLanding(grade){
     return this.ground&&this.chainReady&&this.landed>0&&grade>1e-6&&
-      this.contactSpeed>=tune.ground-1e-6&&this.speed>1e-6&&
-      (grade===1||this.speed>=tune.ground-1e-6);
+      this.contactSpeed>=this.motion.ground-1e-6&&this.speed>1e-6&&
+      (grade===1||this.speed>=this.motion.ground-1e-6);
   }
   rewardLanding(action,grade){
     if(!this.canRewardLanding(grade))return false;
     // Both actions spend the same landing. Preserve the collision-limited
     // contact speed and earned boost through a brief turn or release of W.
     const speed=this.speed,peak=Math.max(speed,this.contactSpeed);
-    const excess=clamp(peak-tune.ground,0,tune.boostLimit);
-    const amount=grade*Math.max(tune.chainBoost,tune.boostRetention*excess);
+    const excess=clamp(peak-this.motion.ground,0,this.motion.boostLimit);
+    const amount=grade*Math.max(this.motion.chainBoost,tune.boostRetention*excess);
     if(grade===1)this.boost=Math.max(this.boost,this.contactBoost);
     this.addBoost(amount);
     const k=((grade===1?peak:speed)+amount)/speed;
@@ -341,7 +343,7 @@ export class Runner {
     }
     this.slideJump=this.slide>0;
     this.takeoffEye=this.eye;
-    this.launch(wallKick?tune.wallJumpHeight:tune.jumpHeight,!wallKick);this.takeoff=.89;this.slide=0;this.low=false;
+    this.launch(wallKick?this.motion.wallJumpHeight:this.motion.jumpHeight,!wallKick);this.takeoff=.89;this.slide=0;this.low=false;
     this.buffer=this.coyote=this.pressGrade=0;this.ground=false;
     this.pulse(this.slideJump?.012:.027);
   }
@@ -424,7 +426,7 @@ export class Runner {
     this.groundLaunch=false;
     // Turning sideways on a climb changes the lift, not the contact clock.
     const climbSpeed=this.scramble?Math.max(0,this.vy):
-      this.vault?Math.min(this.speed,tune.wallBase):null;
+      this.vault?Math.min(this.speed,this.motion.wallBase):null;
     // Apply the initial side-run phase once. Turns and seams keep the clock.
     const resume=w.resume&&this.lostWall;
     if(resume)this.wallTime+=this.time-resume.releasedAt;
@@ -449,20 +451,20 @@ export class Runner {
       w.decayFrom=resume.decayFrom;
       return;
     }else{
-      w.entry=Math.max(tune.wallBase+this.boost,this.speed)+tune.wallBoost;
+      w.entry=Math.max(this.motion.wallBase+this.boost,this.speed)+this.motion.wallBoost;
     }
     // The first tick past the delay only decays its unprotected fraction.
     w.decayFrom=this.time+tune.wallDecayDelay;
     this.vx=w.tx*w.entry;this.vz=w.tz*w.entry;
     // Returning through a climb keeps the original contact and reward.
     if(continued)return;
-    this.addBoost(tune.wallBoost);
+    this.addBoost(this.motion.wallBoost);
     if(climbSpeed===null){
-      this.vy=clamp(this.vy,0,tune.wallLift);
+      this.vy=clamp(this.vy,0,this.motion.wallLift);
       this.fallPeak=this.y;
       this.pulse(-.034);
     }
-    this.bonus={kind:'wall',at:this.time,amount:tune.wallBoost};
+    this.bonus={kind:'wall',at:this.time,amount:this.motion.wallBoost};
     this.emit('wall');
   }
   detach(delay=tune.wallLost){
@@ -595,20 +597,20 @@ export class Runner {
     this.wallTime+=DT;
     // First plant lifts the runner, then grip fades. Wall time carries
     // across joints, so an uninterrupted wall can't reset the lift.
-    this.vy=wallVelocity(this.wallTime,tune.wallLift,tune.wallSink,tune.wallSettle);
+    this.vy=wallVelocity(this.wallTime,this.motion.wallLift,this.motion.wallSink,tune.wallSettle);
     const dt=this.time-w.decayFrom;
     if(w.climbRunLeft>0){
       // Quadratic ease-out in active wall-running time. W release pauses
       // the ramp; a turn or a flush seam keeps its remaining duration.
       const left=w.climbRunLeft;
       w.climbRunLeft=left<=DT+1e-8?0:left-DT;
-      w.entry=tune.wallBase-(tune.wallBase-w.entry)*(w.climbRunLeft/left)**2;
+      w.entry=this.motion.wallBase-(this.motion.wallBase-w.entry)*(w.climbRunLeft/left)**2;
       // The 0.6 s climb transition already spans the initial hold.
       w.decayFrom=this.time;
     }else if(dt>0){
-      w.entry-=Math.max(0,w.entry-tune.ground)*(1-Math.exp(-tune.wallDecay*dt));
+      w.entry-=Math.max(0,w.entry-this.motion.ground)*(1-Math.exp(-tune.wallDecay*dt));
       w.decayFrom=this.time;
-      this.boost=Math.min(this.boost,Math.max(0,w.entry-tune.wallBase));
+      this.boost=Math.min(this.boost,Math.max(0,w.entry-this.motion.wallBase));
     }
     this.vx=w.tx*w.entry;this.vz=w.tz*w.entry;
     // Lateral adhesion is a contact correction, never part of the speed prize.
@@ -632,7 +634,9 @@ export class Runner {
     }
     if(chapter.stages||chapter.pinwheels||this.low||floor.width<1.5||floor.depth<1.9)return;
     this.stableTime+=DT;
-    if(this.stableTime<.09 || (this.safe.body===floor&&Math.hypot(this.x-this.safe.x,this.z-this.safe.z)<16))return;
+    // A fall in a chase should return each runner close to the action.
+    const spacing=chapter.tag?4:16;
+    if(this.stableTime<.09 || (this.safe.body===floor&&Math.hypot(this.x-this.safe.x,this.z-this.safe.z)<spacing))return;
     const x=clamp(this.x,floor.x0+.72,floor.x1-.72);
     const z=clamp(this.z,floor.z0+.95,floor.z1-.95);
     // Moving away from the square edges can cross a mitre's open edge.
@@ -641,17 +645,17 @@ export class Runner {
     if(!this.hasClearance(x,z,y,tune.height))return;
     this.safe={x,z,y,yaw:this.yaw,body:floor};
     if(chapter.id==='loop')this.safe.winding=this.winding+wrap(ringAngle(x,z)-ringAngle(this.x,this.z));
-    this.emit('save');
+    if(!chapter.tag)this.emit('save');
   }
 
   // A front kick is available even on a wall that has no reachable lip.
-  pushOff(dx,dz,amount=tune.reboundSpeed) {
+  pushOff(dx,dz,amount=this.motion.reboundSpeed) {
     this.vault=this.scramble=this.wall=this.dropWall=null;
     this.wallLock=tune.reboundLock;this.blockedSide=0;
     this.buffer=this.wallGrace=this.coyote=0;this.takeoff=.63;
     const along=(this.vz*dx-this.vx*dz)*.74;
     this.vx=-dx*amount-dz*along;this.vz=-dz*amount+dx*along;
-    this.launch(1.54);this.carry=tune.kickCarry;this.lean=0;
+    this.launch(this.motion.reboundHeight);this.carry=tune.kickCarry;this.lean=0;
     this.rebound=.38;this.jumpAge=0;this.emit('kick');
   }
   // A vault needs a low lip, a narrow section AND room beyond the lip.
@@ -700,7 +704,7 @@ export class Runner {
     if(wall===this.caught||this.climbSpent>0&&face.height>tune.gripHeight)return false;
     // A front trace is always outside the launch cone. Give W + jump
     // priority over a standing climb, but keep reachable ledges and rails.
-    if(this.ground&&forward>0&&face.height>tune.climbReach)return false;
+    if(this.ground&&forward>0&&face.height>this.motion.climbReach)return false;
     const fromX=this.x,fromZ=this.z;
     this.x+=ix*distance;this.z+=iz*distance;
     if(this.hasClearance(this.x,this.z,this.y,tune.height)&&this.startClimb(wall,axis,sign,true))return true;
@@ -724,7 +728,7 @@ export class Runner {
     // face uses its own angle and the active contact in wallStep.
     if(this.wall&&this.wall.tx*dx+this.wall.tz*dz<.99)return false;
     if(this.caught===o||dy<=minHeight||o.base>this.y+tune.height*.5)return false;
-    if(!this.wall&&this.takeoff>0&&dy<=tune.climbReach)return false;
+    if(!this.wall&&this.takeoff>0&&dy<=this.motion.climbReach)return false;
     return this.beginAscent(o,dx,dz,transfer,true);
   }
   beginAscent(o,dx,dz,transfer,automatic=false){
@@ -740,8 +744,8 @@ export class Runner {
       // A normal jump keeps the full arc. Longer falls start further along
       // that same curve, right up to the crest where only a pull-over remains.
       const drop=this.fallPeak-this.y;
-      if(automatic&&drop>tune.jumpHeight+1e-8){
-        const spent=clamp((drop-tune.jumpHeight)/(tune.climbSlipDrop-tune.jumpHeight));
+      if(automatic&&drop>this.motion.jumpHeight+1e-8){
+        const spent=clamp((drop-this.motion.jumpHeight)/(tune.climbSlipDrop-this.motion.jumpHeight));
         this.climbSpent=Math.max(this.climbSpent,spent*tune.climbTime);
       }
       this.wallTime=this.climbSpent;
@@ -749,7 +753,7 @@ export class Runner {
     this.caught=o;
     this.wall=this.lostWall=this.dropWall=null;
     this.ground=false;this.buffer=this.coyote=this.wallGrace=this.takeoff=0;
-    this.vy=this.wallTime===tune.climbTime?0:wallVelocity(this.wallTime,tune.climbBase,tune.wallSink,tune.wallSettle);
+    this.vy=this.wallTime===tune.climbTime?0:wallVelocity(this.wallTime,this.motion.climbBase,this.motion.wallSink,tune.wallSettle);
     const fromRun=!!run&&sameFace(run,o,dx,dz);
     this.scramble={dx,dz,o,slip:this.vy<=0?0:null,held:false,run,fromRun,automatic,transfer};
     this.vx=this.vz=0;
@@ -790,7 +794,7 @@ export class Runner {
     const narrow=!tall&&depth<=tune.vaultDepth;
     const m=narrow?R+depth*.4:.99;
     const x=this.x+dx*m,z=this.z+dz*m,h=surface(o,x,z);
-    if(dy>tune.climbReach || h-this.y>tune.climbReach || !this.hasClearance(x,z,h,tune.height+.09)){
+    if(dy>this.motion.climbReach || h-this.y>this.motion.climbReach || !this.hasClearance(x,z,h,tune.height+.09)){
       if(this.scramble||o===this.caught||!tall||(!grab&&(this.vy<=1.8||toward<.73))||this.rebound>0)return false;
       // A close frontal Space press can still plant both hands. A diagonal
       // jump rejected by the side trace must not auto-climb on collision.
@@ -858,7 +862,7 @@ export class Runner {
     this.scramble=null;this.lean=0;
     this.vx=this.vz=0;
     // A deliberate turn away can clear the face after a stationary climb.
-    this.airLimit=this.ground?0:tune.walk;
+    this.airLimit=this.ground?0:this.motion.walk;
     this.vy=Math.min(0,this.vy);
   }
   followGrip(a,axis,edge){
@@ -898,7 +902,7 @@ export class Runner {
       if(this.hasClearance(x,z,this.y,this.h)){this.x=x;this.z=z}
     }
     this.wallTime+=DT;
-    const up=wallVelocity(this.wallTime,tune.climbBase,tune.wallSink,tune.wallSettle);
+    const up=wallVelocity(this.wallTime,this.motion.climbBase,this.motion.wallSink,tune.wallSettle);
     if(a.slip!==null){
       a.slip=Math.min(1,a.slip+DT/tune.slipTime);
       this.vy=up;
@@ -919,7 +923,7 @@ export class Runner {
       this.vx=this.vz=this.vy=0;
     }else{
       this.vy=up;
-      this.lean=Math.sin(Math.PI*2*this.climbPhase)*.14*up/tune.climbBase;
+      this.lean=Math.sin(Math.PI*2*this.climbPhase)*.14*up/this.motion.climbBase;
     }
   }
   climbStep(forward){
@@ -991,8 +995,8 @@ export class Runner {
     this.airLimit=Math.min(this.airLimit,speed);
     this.slideLimit=Math.min(this.slideLimit,speed);
     this.contactSpeed=Math.min(this.contactSpeed,speed);
-    this.contactBoost=Math.min(this.contactBoost,Math.max(0,speed-tune.ground));
-    this.boost=Math.min(this.boost,Math.max(0,speed-tune.ground));
+    this.contactBoost=Math.min(this.contactBoost,Math.max(0,speed-this.motion.ground));
+    this.boost=Math.min(this.boost,Math.max(0,speed-this.motion.ground));
   }
   axisStep(axis,dt=DT) {
     const vel=axis==='x'?'vx':'vz';
@@ -1123,7 +1127,7 @@ export class Runner {
       this.wallLock=this.blockedSide=0;
       this.remember(floor);
     } else {
-      if(this.ground||this.wall)this.airLimit=Math.min(this.speed,tune.ground);
+      if(this.ground||this.wall)this.airLimit=Math.min(this.speed,this.motion.ground);
       // Keep the velocity at the lip, but a slide ends with floor contact.
       if(this.ground)this.slide=this.queuedSlide=0;
       this.ground=false;
@@ -1135,10 +1139,10 @@ export class Runner {
     // The cooldown limits the push, never the player's ability to slide.
     // An early hold carries landing speed without outpaying a timed press.
     const rewarded=timed&&this.rewardLanding('slide',1);
-    const push=timed&&!rewarded&&this.cool<=0&&this.speed>=tune.ground-1e-6;
+    const push=timed&&!rewarded&&this.cool<=0&&this.speed>=this.motion.ground-1e-6;
     this.slideLimit=this.speed;
     if(push){
-      const target=tune.ground+tune.slideBoost+this.boost;
+      const target=this.motion.ground+this.motion.slideBoost+this.boost;
       const k=Math.max(1,target/this.speed);
       this.vx*=k;this.vz*=k;
       this.slideLimit=target;
@@ -1164,16 +1168,16 @@ export class Runner {
         rate=gravity;
         // A long descent can outlast a normal slide. Allow enough slide
         // time to brake on the runout before reverting to crouch walking.
-        this.slide=Math.max(this.slide,.32,(speed+rate*DT-tune.ground)/tune.slideBrake);
+        this.slide=Math.max(this.slide,.32,(speed+rate*DT-this.motion.ground)/this.motion.slideBrake);
       }else{
-        const top=tune.ground+tune.slideBoost+this.boost;
+        const top=this.motion.ground+this.motion.slideBoost+this.boost;
         const braking=this.slide<=tune.slideTime-tune.slideHold;
         // Steeper uphill surfaces spend the slide's remaining time faster.
         const slope=grade/Math.hypot(1,grade);
         this.slide=Math.max(DT,this.slide-DT*(slope>=.5?5:slope>=.25?1:0));
         if(this.slidDown||grade>.0001||braking||speed>Math.max(top,this.slideLimit)+1e-6){
-          const threshold=this.slidDown?tune.ground:top;
-          rate=gravity-(speed>threshold+1e-6?tune.slideBrake:tune.slideDrag);
+          const threshold=this.slidDown?this.motion.ground:top;
+          rate=gravity-(speed>threshold+1e-6?this.motion.slideBrake:this.motion.slideDrag);
         }
       }
     }
@@ -1185,7 +1189,7 @@ export class Runner {
   }
   steer(x,z,walk,backward=false) {
     if(this.wall||this.rebound>0&&this.carry>0)return;
-    const t=tune, speed=this.speed, mag=clamp(Math.hypot(x,z));
+    const t=this.motion, speed=this.speed, mag=clamp(Math.hypot(x,z));
     const brakeScale=backward?t.backBrake:1;
     if(!this.ground){
       if(this.airAdjustLeft!==null){
@@ -1211,7 +1215,7 @@ export class Runner {
     // Keep the shallow slope right through the last legal landing step.
     // Waiting beyond it puts the entire excess back on the steep slope.
     if(this.hopRetention&&this.landed<=0)this.hopRetention=missedHopRetentionPerStep;
-    const keep=this.jetTime>0?1:this.hopRetention??boostRetentionPerStep;
+    const keep=this.hopRetention??boostRetentionPerStep;
     this.decayBoost(speed,keep);
     if(mag<1e-6){
       brakeToRest(this,t.turnFriction,t.stopDecel,DT);
@@ -1223,43 +1227,20 @@ export class Runner {
     const ceiling=over&&this.hopRetention?t.ground+(speed-t.ground)*keep:Math.max(target,speed-drag*DT);
     integrateInput(this,x,z,t.acceleration,t.turnFriction,ceiling,DT,brakeScale);
   }
-  courtStep(){
-    const {x,y,z}=this;
-    if(x> -13||x< -146||z<11||z>165){this.insert=null;return}
-    const {boards,jets,marbles}=chapter.triggers;
-    for(let i=0;i<marbles.length;i++){
-      const [mx,mz,my]=marbles[i];
-      if(!(this.marbles&1<<i)&&Math.abs(y+.92-my)<1.23&&(x-mx)**2+(z-mz)**2<1.25){
-        this.marbles|=1<<i;
-        this.emit('marble',(this.marbles&1)+(this.marbles>>1&1)+(this.marbles>>2&1));
-      }
-    }
-    const insidePad=p=>Math.abs(x-p[0])<=1.15&&Math.abs(z-p[1])<=1.15;
-    if(this.insert&&!insidePad(this.insert))this.insert=null;
-    if(!this.ground||this.vault||this.insert)return;
-    const contact=p=>Math.abs(y-p[2])<.1&&insidePad(p);
-    const board=boards.find(contact);
-    if(board){
-      this.insert=board;
-      this.hopRetention=null;
-      this.launch(board[3]);
-      this.ground=false;this.coyote=this.buffer=this.slide=0;
-      this.low=false;this.pulse(.04);this.emit('jump');
-      return;
-    }
-    const jet=jets.find(contact);
-    if(jet&&this.speed>.5){
-      this.insert=jet;this.jetTime=tune.jetHold;this.hopRetention=null;this.addBoost(3.3);
-      const gain=Math.max(1,(tune.ground+this.boost)/this.speed);
-      this.vx*=gain;this.vz*=gain;
-      this.emit('jet');
+  advanceTime(){
+    const before=this.time;
+    this.time+=DT;
+    // Use game time so a pause delays the pop and a restart cancels it.
+    if(this.catAt!=null){
+      const pop=this.catAt+chapter.roofCat.popAt;
+      if(before<pop&&this.time>=pop)this.emit('catPop');
     }
   }
-  tick(input) {
+  tick(input,ballistic=false) {
     if(this.complete)return;
     if(this.mount)return this.fitWindmill();
     if(this.respawning>0){
-      this.time+=DT;
+      this.advanceTime();
       // Below the mall's last playable floor, carry the existing trajectory
       // through the fade without accepting new movement or ledge grabs.
       if(this.plungeAt!=null){
@@ -1279,7 +1260,7 @@ export class Runner {
       else if(f<=0)this.stopOnTop();
     }
     if(!this.started && (Math.abs(f)+Math.abs(s)>.04||input.jump))this.started=true;
-    if(this.started)this.time+=DT;
+    if(this.started)this.advanceTime();
     this.buffer=input.jump?tune.buffer:Math.max(0,this.buffer-DT);
     if(input.jump){
       this.pressGrade=this.ground?1:0;
@@ -1306,7 +1287,7 @@ export class Runner {
     this.cool=Math.max(0,this.cool-DT);
     const wantsSlide=input.crouch&&f>0&&!this.slide&&!this.slideUsed;
     const perfectSlide=this.ground&&wantsSlide&&pressed&&this.canRewardLanding(1);
-    const startSlide=this.ground&&wantsSlide&&(perfectSlide||this.speed>=tune.ground-1e-6);
+    const startSlide=this.ground&&wantsSlide&&(perfectSlide||this.speed>=this.motion.ground-1e-6);
     const kickWall=this.lostWall?.kicked&&this.jumpAge+1e-8<tune.kickStrafeTime?this.lostWall:null;
     projectInput(this,this.yaw,f,s,this.slide||startSlide?tune.slideStrafe:1,kickWall,tune.kickStrafe);
     const preX=this.x,preY=this.y,preZ=this.z;
@@ -1331,12 +1312,14 @@ export class Runner {
       // sideways acceleration after slipping. Deliberate steering still works.
       const d=this.dropWall;
       if(d&&(s||f<0||x*d.dx+z*d.dz<f*.65))this.dropWall=null;
-      if(!this.dropWall)this.steer(x,z,input.walk,f<0);
+      // A committed dash still sweeps walls, ceilings and landings, but
+      // neither key input nor ground friction should change its impulse.
+      if(!ballistic&&!this.dropWall)this.steer(x,z,input.walk,f<0);
       // A simultaneous jump takes priority if there is standing room.
       if(perfectSlide&&!canJump)this.beginSlide(true);
       if(canJump){
-        if(this.ground&&this.speed<tune.walk&&Math.hypot(x,z)>.1){
-          this.vx=x*tune.walk;this.vz=z*tune.walk;
+        if(this.ground&&this.speed<this.motion.walk&&Math.hypot(x,z)>.1){
+          this.vx=x*this.motion.walk;this.vz=z*this.motion.walk;
         }
         this.jump();
       }
@@ -1354,13 +1337,13 @@ export class Runner {
       if(!this.vault&&!this.scramble){
         const onGround=this.ground;
         this.verticalStep(preX,preZ,input.crouch);
-        if(!onGround&&!this.ground&&!this.wall)this.decayAirSpeed();
+        if(!ballistic&&!onGround&&!this.ground&&!this.wall)this.decayAirSpeed();
         if(!onGround&&this.ground){
           const highDrop=this.fallPeak-this.y>=tune.dropSlideHeight;
           const age=tune.dropSlideBuffer-this.queuedSlide;
           const timed=this.queuedSlide>0&&(highDrop||age<tune.rewardBuffer-1e-8);
           this.queuedSlide=0;
-          if(wantsSlide&&this.speed>=tune.ground-1e-6&&
+          if(wantsSlide&&this.speed>=this.motion.ground-1e-6&&
              !(this.buffer>0&&this.hasClearance(this.x,this.z,this.y,tune.height))){
             this.beginSlide(timed);
           }
@@ -1369,12 +1352,11 @@ export class Runner {
         if(onGround&&this.ground&&this.slide>0)this.slideStep(preX,preZ);
       }
     }
-    if(chapter.id==='race')this.courtStep();
     if(this.scramble)this.scramble.held=f>0;
     const ds=Math.hypot(this.x-preX,this.z-preZ);
     this.travelled+=ds;
     if(this.hopRetention&&(this.wall||this.scramble||this.vault||this.slide||
-       !this.ground&&!this.jumped||this.speed<=tune.ground+.001))this.hopRetention=null;
+       !this.ground&&!this.jumped||this.speed<=this.motion.ground+.001))this.hopRetention=null;
     if(this.ground||this.wall||this.vault||this.jumpAge===0)this.climbSpent=0;
     if(this.ground||this.wall||this.scramble||this.vault){
       this.fallPeak=this.y;this.slideJump=false;this.airAdjustLeft=null;
@@ -1383,9 +1365,8 @@ export class Runner {
       if(this.airAdjustLeft!==null)this.airAdjustLeft=Math.max(0,this.airAdjustLeft-ds);
     }
     this.updateContact();
-    this.jetTime=this.ground?Math.max(0,this.jetTime-DT):0;
-    if(priorVault?.grade==='perfect'&&this.speed>0&&this.speed<tune.ground){
-      const k=Math.min(tune.ground,this.speed+tune.acceleration*DT)/this.speed;
+    if(priorVault?.grade==='perfect'&&this.speed>0&&this.speed<this.motion.ground){
+      const k=Math.min(this.motion.ground,this.speed+this.motion.acceleration*DT)/this.speed;
       this.vx*=k;this.vz*=k;
     }
     this.peak=Math.max(this.peak,this.speed);
@@ -1396,7 +1377,7 @@ export class Runner {
       if(this.stride>=1){this.foot++; this.stride-=1;this.emit('step',this.speed)}
     }
     this.action=this.scramble?.slip!=null?'slip':this.scramble?'climb':this.vault?(this.vault.short?'vault':this.vault.time<this.vault.rising?'climb':'mantle'):this.wall?'wall':this.slide>0?'slide':
-      this.low?'crouch':!this.ground?'air':this.speed<.4?'stand':input.walk?'walk':this.speed>tune.ground+.01?'max':'run';
+      this.low?'crouch':!this.ground?'air':this.speed<.4?'stand':input.walk?'walk':this.speed>this.motion.ground+.01?'max':'run';
     if(this.action==='climb'){
       const rise=Math.max(0,this.y-preY);
       this.climbPhase+=this.scramble?rise/1.76:rise/2.08+DT*.65;
@@ -1415,7 +1396,7 @@ export class Runner {
     if(chapter.id==='strand'&&preY>chapter.waterline&&this.y<=chapter.waterline)
       this.emit('splash',-this.vy);
     if(chapter.waterline!=null&&this.y<chapter.waterline-1.15)this.recover();
-    this.progress(preX,preZ);
+    if(!chapter.tag)this.progress(preX,preZ);
   }
   collectWindmills(){
     const {pinwheels,poles}=chapter;
@@ -1465,6 +1446,16 @@ export class Runner {
   }
   progress(preX,preZ){
     if(this.respawning||this.complete||this.mount)return;
+    const cat=chapter.roofCat;
+    if(cat&&this.catAt===null&&this.y<=cat.y+cat.height&&this.y+this.h>cat.y){
+      // Sweep the runner's footprint through this tick, including fast slides.
+      const vx=this.x-preX,vz=this.z-preZ;
+      const t=clamp(((cat.x-preX)*vx+(cat.z-preZ)*vz)/(vx*vx+vz*vz||1));
+      if((preX+t*vx-cat.x)**2+(preZ+t*vz-cat.z)**2<=(R+cat.height*.42)**2){
+        this.catAt=this.time;
+        this.emit('catMeow');
+      }
+    }
     if(chapter.pinwheels)return this.collectWindmills();
     if(chapter.stages){
       const next=chapter.stages[this.cp+1];
@@ -1489,16 +1480,6 @@ export class Runner {
       this.safe={x,y:surface(body,x,z),z,yaw,body};
       this.splits.push(this.time);
       this.emit('split',++this.cp);
-      return;
-    }
-    if(chapter.id==='race'&&this.cp<raceSplits.length){
-      // Absolute sectors, independent of route length or height. A runner
-      // who goes through the practice court still has to visit them in order.
-      const [x,z,w,d,sx,sz,yaw]=raceSplits[this.cp];
-      if(this.y< -2.35||Math.abs(this.x-x)>w||Math.abs(this.z-z)>d)return;
-      const body=floorAt(sx,6,sz);
-      this.safe={x:sx,z:sz,y:body.top,body,yaw};
-      this.splits.push(this.time);this.emit('split',++this.cp);
       return;
     }
     if(chapter.id==='loop'&&this.lap<laps){

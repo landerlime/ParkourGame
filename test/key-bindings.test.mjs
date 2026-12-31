@@ -17,6 +17,22 @@ function keyboard(bindings){
   return {page,events,down,up:code=>input.keys.delete(code),read:()=>input.read()};
 }
 
+test('the tag skill fires once per press and preserves pre-existing bindings on E',()=>{
+  const keys=loadBindings({jump:'KeyE'});
+  assert.equal(keys.jump,'KeyE');
+  assert.ok(keys.skill&&keys.skill!=='KeyE');
+  const {down,read,page}=keyboard(keys);
+  down(keys.skill);
+  assert.ok(!read().skill);
+  page.tag={};
+  down(keys.skill);
+  assert.equal(read().skill,true);
+  down(keys.skill,true);
+  assert.equal(read().skill,false);
+  down('KeyE');
+  assert.equal(read().jump,true);
+});
+
 test('only left Shift crouches by default, held keys do not retrigger slide',()=>{
   const {down,up,read}=keyboard(loadBindings(null));
   for(const code of ['KeyC','ControlLeft','ControlRight','ShiftRight']){
@@ -89,8 +105,23 @@ test('corrupt saved data, unknown slots and reserved keys cannot break or replac
   assert.equal(keyLabel(loadBindings({slide:'ShiftRight'}).slide),'右 Shift');
 });
 
+test('parkour hides the tag skill and can still rebind its key without naming it',()=>{
+  const markup=keyEditor();
+  assert.doesNotMatch(markup,/鬼抓人|data-bind="skill"/);
+  const slide={dataset:{bind:'slide',label:'下蹲 / 滑铲'},focus(){},setAttribute(){}};
+  const status={};
+  const root={querySelectorAll:()=>[slide],querySelector:s=>s==='.keyStatus'?status:{}};
+  const page={bindings:defaultBindings,setBindings(keys){this.bindings=keys;return true}};
+  bindKeyEditor(root,page);
+  slide.onclick();
+  slide.onkeydown(Object.assign(new Event('keydown'),{code:'KeyE'}));
+  assert.equal(page.bindings.slide,'KeyE');
+  assert.equal(page.bindings.skill,'ShiftLeft');
+  assert.doesNotMatch(status.textContent,/鬼抓人/);
+});
+
 test('key editor captures a focused key, cancels on Esc or blur, swaps, and resets only bindings',()=>{
-  const buttons=[...keyEditor.matchAll(/data-bind="([^"]+)" data-label="([^"]+)"/g)]
+  const buttons=[...keyEditor(true).matchAll(/data-bind="([^"]+)" data-label="([^"]+)"/g)]
     .map(([,bind,label])=>({dataset:{bind,label},focus(){},setAttribute(k,v){this[k]=v}}));
   assert.deepEqual(buttons.map(b=>b.dataset.bind).sort(),Object.keys(defaultBindings).sort());
   const status={},reset={};

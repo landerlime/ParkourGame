@@ -93,9 +93,9 @@ test('the active palm follows either wall, then changes hands when the run rever
 });
 
 test('oblique faces use the diagonal surface for both the body and replay heading',()=>{
-  selectLevel('race');
+  selectLevel('strand');
   try{
-    const b=solids.find(o=>o.cut);
+    const b=solids.find(o=>o.id==='turn-cut');
     const {ix,iz}=b.cut;
     for(const side of [-1,1]){
       const yaw=Math.atan2(-iz*side,ix*side);

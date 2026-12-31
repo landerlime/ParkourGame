@@ -64,6 +64,15 @@ export class Controls {
     window.addEventListener('blur',()=>this.sleep());
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.sleep()});
   }
+  pressSkill(e){
+    if(!this.page.tag||!this.page.playable())return;
+    e.preventDefault();
+    this.skill=true;
+    if(e.pointerType==='touch'&&this.aimId===null){
+      e.currentTarget.setPointerCapture(e.pointerId);
+      this.beginAim(e,viewport.point(e),true);
+    }
+  }
   pressPad(id,e){
     const action=id==='leftJump'?'jump':id;
     if(!this.pressed(action)){
@@ -147,7 +156,7 @@ export class Controls {
       return;
     }
     if(this.page.inMenu() && (k==='Enter'||k==='Space') &&
-       (!e.target.closest('button,input,select')||e.target.closest('#mapList button[aria-pressed=true]'))){
+       (!e.target.closest('button,input,select')||e.target.closest('#mapList button[aria-pressed=true],#arenaList button[aria-pressed=true]'))){
       e.preventDefault();
       if(!e.repeat)this.page.start();
       return;
@@ -158,7 +167,7 @@ export class Controls {
       if(!e.repeat)this.page.returnToCheckpoint();
       return;
     }
-    if(k===b.restart&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result')){
+    if(k===b.restart&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result'||this.page.modal==='tagResult')){
       e.preventDefault();
       if(!e.repeat)this.page.start();
       return;
@@ -176,6 +185,7 @@ export class Controls {
     if(e.repeat)return;
     if(k===b.pause){this.page.pause();return}
     if(k===b.mute){this.page.mute();return}
+    if(k===b.skill&&this.page.tag)this.skill=true;
     if(k===b.jump&&!this.pressed('jump')){this.jump=true;this.touchJump=false}
     if(k===b.slide&&!this.pressed('slide'))this.slide=true;
     this.keys.add(k);
@@ -201,7 +211,7 @@ export class Controls {
     this.gyro.reset();
     this.keys.clear();
     for(const id of pads){this.pointers[id].clear();$(id).classList.remove('down')}
-    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=false;
+    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=this.skill=false;
     this.swipe=null;
     this.aimId=this.moveId=null;
     this.strafe=this.forward=0;
@@ -269,7 +279,10 @@ export class Controls {
     if(finger&&!this.touch){this.touch=true;this.page.setTouch()}
     if(!finger){
       if(e.button===2){this.focus=true;return}
-      if(document.pointerLockElement===this.canvas)return;
+      if(document.pointerLockElement===this.canvas){
+        if(e.button===0&&this.page.tag)this.skill=true;
+        return;
+      }
       if(!this.dragOnly)this.lock();
     }
     this.canvas.setPointerCapture(e.pointerId);
@@ -359,6 +372,7 @@ export class Controls {
       crouch};
     // A quick tap can end before read(), even on a device with a keyboard.
     if(data.jump&&this.touchJump)data.touchJump=true;
+    if(this.page.tag){data.skill=!!this.skill;this.skill=false}
     if(smartWall)data.wallRun=this.stick.wallRun;
     this.slide=false;
     this.jump=this.touchJump=this.slideJump=slideFirst;

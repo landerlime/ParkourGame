@@ -1,11 +1,15 @@
-// The editor export is self-contained. Future changes to the ring circuit
-// must not move the finish, reintroduce the gates or add springboards here.
 import data from './strand.json' with {type:'json'};
 import {bevel,prism} from '../facets.js';
 
 // The gate marks the water centre. Its supporting pier forms the pool floor.
 export const strandGoal=data.goal;
 export const strandWaterline=data.props.find(p=>p.type==='water').y;
+
+// Looking east at the three teal ribs, north is screen left. Use the
+// far left corner of the taller section, across the roof from the ribs.
+const roof=data.blocks.filter(b=>b.id==='east-tower').reduce((a,b)=>a.z1>b.z1?a:b);
+export const strandCat={x:roof.x1-.5,y:roof.top,z:roof.z1-.5,height:.64,turn:-Math.PI/8,popAt:1.68,
+  preview:{wide:{x:-2.02,z:17.5},narrow:{x:-.98,z:17.5}}};
 
 // Feet are resolved against the actual floor. The height hint selects the
 // playable tier under the overhead bridges. Yaw faces the next takeoff.

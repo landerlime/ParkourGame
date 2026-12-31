@@ -272,7 +272,7 @@ test('playable and archived chapters have lit, finite geometry and a single reac
           assert.ok(air>0&&air<lightAt(probe,64,4.4,0)[0]);
         }
       }
-      assert.equal(!!water,['pool','race','strand'].includes(id));
+      assert.equal(!!water,['pool','strand'].includes(id),id+' water');
       if(water)inspect(water);
       assert.ok(count>500&&count<160000);
       assert.ok(atlas.image.data.some(t=>t>0));atlas.dispose();

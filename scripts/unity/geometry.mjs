@@ -1,10 +1,8 @@
 // Convert edited ProBuilder surface triangles, including the parent transform.
 // Never turn a rotated or hollow object into its bounding box.
 import {bevel} from '../../src/facets.js';
-import {corners} from './scene.mjs';
 
 export const mm=v=>Math.round(v*1000)/1000;
-const signature=v=>v.map(p=>p.map(mm).join(',')).sort().join('|');
 const unique=a=>[...new Set(a)].sort((x,y)=>x-y);
 const invalid=()=>{throw Error('不能用现有碰撞体表示，请拆成轴对齐的方块、单轴坡道或直角三棱柱')};
 const diff=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -100,16 +98,14 @@ function orthogonal(tri,[xs,ys,zs],base){
   return blocks;
 }
 
-export function decodeBlock(row,original,id){
+export function decodeBlock(row,model,id){
   const {pos,tri,axes,volume}=readMesh(row);
-  const base={id:original?.id??id,skin:original?.skin??'',type:original?.type==='ramp'?'stone':original?.type??'stone',slope:null};
-  if(original?.stop)base.stop=original.stop;
+  const base={id:model?.id??id,skin:model?.skin??'',type:model?.type??'stone',slope:null};
+  if(model?.stop)base.stop=model.stop;
   const shape=single(pos,axes,base);
   const pieces=shape?[shape]:orthogonal(tri,axes,base);
   const size=pieces.reduce((v,o)=>v+(o.x1-o.x0)*(o.z1-o.z0)*(o.slope?
     (o.slope.y0+o.slope.y1)/2-o.base:(o.top-o.base)*(o.cut?.5:1)),0);
   if(!pieces.length||Math.abs(size-volume)>Math.max(1e-7,size*1e-6))invalid();
-  if(original&&pieces.length===1&&signature(corners(original))===signature(corners(pieces[0])))
-    return [original]; // Keep exact author values, including slope and bevel ordering.
   return pieces;
 }

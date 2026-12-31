@@ -7,6 +7,10 @@ float banks(vec2 uv){
   return .58*a.r+.195*b.r+.125*c.r+.06*a.g+.04*b.g;
 }
 void main(){
+  #if defined(BACKROOMS) || defined(LOOP)
+    gl_FragColor=vec4(nearSky(normalize(skyRay)),1.);
+    return;
+  #endif
   if(quality<-.5){
     gl_FragColor=vec4(nearSky(normalize(skyRay)),1.);
     return;
@@ -92,9 +96,6 @@ void main(){
       vec2 p=r.xz*(cameraPosition.y+10.)/max(.001,-r.y)+cameraPosition.xz;
       vec2 n=texture2D(grain,p*vec2(.023,.071)+vec2(time*.004,.0)).rg;
       vec3 deep=mix(vec3(.14,.425,.476),vec3(.048,.219,.282),smoothstep(.01,.68,-r.y));
-      #ifdef RACE
-        deep=mix(horizonCol*.92,vec3(.316,.615,.644),smoothstep(.0,.265,-r.y));
-      #endif
       deep+=.088*(n.x+n.y-1.)+.148*pow(n.y,6.);
       c=mix(c,deep,smoothstep(-.001,.006,-r.y));
     #endif

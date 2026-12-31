@@ -11,6 +11,8 @@ import pilotClips from './pilot-clips.json';
 import slide from '../assets/slide.wav';
 import gust from '../assets/sea.wav';
 import pass from '../assets/pass.wav';
+import catMeow from '../assets/strand-cat-meow.wav';
+import catPop from '../assets/strand-cat-pop.wav';
 import drizzle from '../assets/monument-rain.wav';
 import splash from '../assets/strand-splash.wav';
 import crowd from '../assets/mall-crowd.mp3';
@@ -65,7 +67,8 @@ const voice={};
 if(typeof __STRAND_CRY__!=='undefined'&&__STRAND_CRY__){
   try{voice.cry=require('../assets/strand-cry.wav')}catch{}
 }
-const effects={strand:{splash,...voice},monument:{monument:drizzle},dusk:{summer:cicadas},mall:{crowd},summer:{summer:cicadas,laughter,paper,snap}};
+const catSounds={catMeow,catPop};
+const effects={strand:{splash,...catSounds,...voice},nap:catSounds,monument:{monument:drizzle},dusk:{summer:cicadas},mall:{crowd},summer:{summer:cicadas,laughter,paper,snap,...catSounds}};
 const songs={dreamscape,waves,piano};
 const files={};
 function prepareClip(key,src){
@@ -158,7 +161,7 @@ export class Foley {
   changeRoom(){
     if(this.pilot)this.setPilot(true);
     for(const key of Object.keys(clips))if(this.buffers[key]===undefined)this.load(key);
-    if(chapter.id==='strand')for(const name of Object.keys(effects.strand)){
+    if(chapter.roofCat)for(const name of Object.keys(effects[chapter.id])){
       if(this.buffers[name]===undefined)this.load(name);
     }
     const key=chapter.stages||chapter.pinwheels?chapter.id:'';
@@ -194,7 +197,7 @@ export class Foley {
     this.tone=this.play(key,0,1,true);
     this.lastSecond=null;
   }
-  play(key,volume,rate=1,loop=false,offset=0) {
+  play(key,volume,rate=1,loop=false,offset=0,position=null) {
     const cue=pilotClips[key];
     const buffer=this.buffers[cue?'pilot':key];
     if(!buffer || !this.ac || this.failed)return;
@@ -206,9 +209,10 @@ export class Foley {
       const wall=this.ac.createBiquadFilter();
       wall.type='lowpass';wall.frequency.value=1650;
       source.connect(wall);wall.connect(gain);
-    }else if((key==='summer'||key==='laughter')&&this.ac.createStereoPanner){
+    }else if((key==='summer'||key==='laughter'||position!==null)&&this.ac.createStereoPanner){
       const stereo=this.ac.createStereoPanner();
       source.connect(stereo);stereo.connect(gain);pan=stereo.pan;
+      if(position!==null)pan.value=position;
     }else source.connect(gain);
     gain.connect(this.out);
     if(!loop&&key!=='pass'&&key!=='crowd'&&key!=='laughter'&&key!=='pilotBoom')gain.connect(this.returnBus);
@@ -311,6 +315,7 @@ export class Foley {
     if(this.vol!==volume){this.out.gain.setTargetAtTime(volume,now,.045);this.vol=volume}
     const mall=this.room==='mall',summer=this.room==='summer',rainy=this.room==='monument';
     if(this.cry&&!active&&!p.complete)this.stopTrack('cry');
+    if(this.catVoice&&(!active||p.catAt==null))this.stopTrack('catVoice');
     if(mall&&active&&volume>0)this.crowdSwell(now,exposure);
     else if(this.crowd)this.stopTrack('crowd');
     if(summer&&active&&volume>0&&!p.complete)this.courtyard(now,p,exposure);
@@ -392,7 +397,6 @@ export class Foley {
       }
       case 'land':this.play('pilotLand',Math.min(.285,amount*.022),.98);break;
       case 'jump':this.play('pilotJump',.142,1);break;
-      case 'jet':this.play('pilotJet',.136,.98);break;
       case 'vault':this.play('pilotGrip',p.vault?.grade==='perfect'?.161:.215,1.04);break;
       case 'mantle':this.play('pilotBrace',.224,.91);break;
       case 'climb':this.gripAt=p.time;this.play('pilotGrip',.208,.94);break;
@@ -432,6 +436,8 @@ export class Foley {
         this.music?.duck();
         if(this.buffers.cry)this.cry=this.play('cry',.09);
         break;
+      case 'catMeow':this.catVoice=this.play('catMeow',.39);break;
+      case 'catPop':this.play('catPop',.32);break;
       case 'pinwheel':
         this.music?.duck();
         this.play('bell',.155,1.38+.1*p.held.length);
@@ -459,8 +465,6 @@ export class Foley {
         break;
       }
       case 'jump':this.play('jump',.28,1.22);this.play('step0',.16);break;
-      case 'jet':this.play('slide',.18,1.6);break;
-      case 'marble':this.play('step2',.23,1.65);break;
       case 'vault':
         if(p.vault.grade==='perfect')this.play('step2',.14,1.26);
         else if(p.vault.grade==='normal')this.play('step2',.32,.98);

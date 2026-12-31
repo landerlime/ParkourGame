@@ -16,7 +16,6 @@
   "pilotJump": [2755, 290],
   "pilotKick": [3045, 305],
   "pilotLand": [3350, 340],
-  "pilotJet": [3690, 410],
-  "pilotSlide": [4100, 600, 120, 560],
-  "pilotBoom": [4700, 750]
+  "pilotSlide": [3690, 600, 120, 560],
+  "pilotBoom": [4290, 750]
 }

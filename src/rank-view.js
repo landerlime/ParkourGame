@@ -111,12 +111,14 @@ const markup=`
     .rankMine{row-gap:.5em;padding-bottom:0}
     .rankMine .rankHint{grid-column:2/-1;margin:0;align-self:center;flex-wrap:wrap;row-gap:0}
     .rankDelete[hidden]+.rankHint{grid-column:1/-1}
-    .rankHint .rankSend{flex:none;min-height:32px;color:var(--gold);text-decoration:underline;text-underline-offset:.36em}
+    .rankMine .rankHint:has(.rankComparison){grid-column:2;min-width:0;word-break:keep-all;text-wrap:balance}
+    .rankHint .rankSend,.rankDelete{min-height:32px;text-decoration:underline;text-underline-offset:.36em}
+    .rankHint .rankSend{flex:none;color:var(--gold)}
     .rankDelete{
-      grid-column:1;place-self:center;min-height:32px;color:#fff2ed;border:1px solid #da716a99;border-radius:.4em;
-      background:#a8302c;padding:.25em .55em;letter-spacing:.02em;font-size:.79em;white-space:nowrap
+      grid-column:1;place-self:center;color:#ff746d;background:none;border:0;
+      padding:.25em .55em;letter-spacing:.02em;font-size:.79em;white-space:nowrap
     }
-    .rankDelete:is(:hover,:focus-visible){background:#c7433d;color:#fff5f0;text-shadow:none}
+    .rankDelete:is(:hover,:focus-visible){color:#ff948e;text-shadow:none}
     .rankMine button:disabled{opacity:.55;cursor:default}
     .rankConfirm{
       padding:0;margin:auto;width:min(90%,420px);max-height:calc(var(--usableH) - 14px);
@@ -210,14 +212,15 @@ export function showRanks(root,page,mapId){
     erase.setAttribute('aria-label',offline&&id?'删除「'+name(id)+'」本机成绩':erase.textContent);
     send.hidden=!own||missingNote||!better||typeof ranks.host.toy?.submitScore!=='function';
     send.textContent=overall?'提交本机各关成绩':'提交本机最佳';
-    hint.textContent=offline&&overall&&!id?'选择关卡用时可管理本机成绩':
+    hint.replaceChildren(offline&&overall&&!id?'选择关卡用时可管理本机成绩':
       mineError?rankError(mineError):
       missingNote?rankError({type:'old_note'}):
       !send.hidden&&mine?(overall?'本机有未同步的成绩':'本机最佳　'+clock(device)):
       overall&&id?'按综合积分排名，右侧显示'+name(id)+'用时。':
       overall?'每关 200 万分起，每秒减 120 分，按各关总积分排名。':
       own?.entered&&!device?'已参赛，通关后显示排名':
-      !mine&&!device?'完成本关后即可上榜':comparison||'用时越短，排名越高。同分时先达成者在前。';
+      !mine&&!device?'完成本关后即可上榜':
+      comparison?node('span','rankComparison',comparison):'用时越短，排名越高。同分时先达成者在前。');
     select.hidden=!overall;
     if(!timesOnly)scroll.scrollTop=0;
     if(offline){

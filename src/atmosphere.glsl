@@ -66,6 +66,14 @@ vec3 nearSky(vec3 ray){
   #ifdef STRAND
     if(ray.y<0.)return openSea(ray);
     vec3 haze=vec3(.77,.81,.81),high=vec3(.11,.39,.62);
+  #elif defined(BACKROOMS)
+    vec3 haze=vec3(.515,.424,.234),high=haze;
+  #elif defined(LOOP)
+    vec3 haze=vec3(.148,.21,.213),high=haze;
+  #elif defined(CITY)
+    vec3 haze=mix(vec3(.69,.72,.69),vec3(.38,.46,.47),rain),high=vec3(.21,.27,.29);
+  #elif defined(TAG)
+    vec3 haze=vec3(.79,.85,.86),high=vec3(.075,.27,.46);
   #elif defined(MALL)
     vec3 haze=vec3(.095,.14,.155),high=vec3(.83,.94,.95);
   #elif defined(SHIFT)

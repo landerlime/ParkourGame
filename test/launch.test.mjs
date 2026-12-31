@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {Runner,DT,tune as T} from '../src/physics.js';
 import {selectLevel,solids,floorAt} from '../src/level.js';
 
-selectLevel('race');
+selectLevel('strand');
 const forward={forward:1},jump={...forward,jump:true};
 const rad=a=>a*Math.PI/180;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);

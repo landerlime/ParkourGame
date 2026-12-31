@@ -58,8 +58,8 @@ const rot=(x,y,z)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'YX
 const zero=V();
 
 export class Ghost {
-  constructor(scene,model) {
-    const material=new THREE.ShaderMaterial({vertexShader:ghostVertex,fragmentShader:ghostFragment,
+  constructor(scene,model,skin) {
+    const material=skin??new THREE.ShaderMaterial({vertexShader:ghostVertex,fragmentShader:ghostFragment,
       defines:{CLOTHED:model.name!=='Ch36'},
       uniforms:{opacity:{value:0}},transparent:true,depthWrite:false});
     this.rig=new Character(model);
@@ -94,6 +94,13 @@ export class Ghost {
       rig.hand(side,s,joint('Hand',side+'ForeArm'),rot(.35+.94*low,0,-s*1.55),.35);
     }
   }
+  pose(phase,low,weight,speed){
+    if(weight<1)this.stance(low,low*smooth(4,8,speed));
+    if(weight>0){
+      this.rig.sample(phase);
+      for(const key of this.rig.names)this.rig.blend(key,weight,zero);
+    }
+  }
   render(run,p,show){
     const samples=run?.samples;
     const t=p.time*rate;
@@ -122,10 +129,6 @@ export class Ghost {
     this.pivot.rotation.z=Math.abs(kind)===2 ? .17*Math.sign(kind) : 0;
     const speed=Math.hypot(B[0]-A[0],B[2]-A[2])*rate*.01;
     const weight=(1-low)*(kind===0?smooth(.15,4,speed):1);
-    if(weight<1)this.stance(low,low*smooth(4,8,speed));
-    if(weight>0){
-      this.rig.sample(phase);
-      for(const key of this.rig.names)this.rig.blend(key,weight,zero);
-    }
+    this.pose(phase,low,weight,speed);
   }
 }

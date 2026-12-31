@@ -77,7 +77,7 @@ function touchSettings(s,supported){
     ${supported?toggle('haptics',s.haptics):''}
   </div>`;
 }
-const touchGuide=({touchMoveMode,touchWallMode,gyro})=>`<dl class="guide touchGuide">
+const touchGuide=({touchMoveMode,touchWallMode,gyro},keys)=>`<dl class="guide touchGuide">
   ${touchMoveMode==='dpad'?`<dt>按住方向键</dt><dd>移动</dd>
   <dt>按住前后键再横滑</dt><dd>斜向移动</dd>`:
   `<dt>${touchMoveMode==='floating'?'左侧拖动':'推动摇杆'}</dt><dd>移动</dd>`}
@@ -93,7 +93,7 @@ const touchGuide=({touchMoveMode,touchWallMode,gyro})=>`<dl class="guide touchGu
   <dt>重开</dt><dd>从关卡起点重新开始</dd>
 </dl><p class="note">可以在游戏设置里开启自动奔跑或左手跳跃键。</p>
 <div class="touchOptions"><button data-do="layout">自定义触屏按键<span>位置 · 大小 · 透明度</span></button></div>
-<details class="externalKeys"><summary>外接键盘</summary>${keyEditor}</details>`;
+<details class="externalKeys"><summary>外接键盘</summary>${keys}</details>`;
 export function updateShortcuts(bindings){
   for(const id of ['checkpoint','restart']){
     const el=$(id),code=bindings[id],label=keyLabel(code);
@@ -145,7 +145,7 @@ export function displayModal(page,type){
       range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+
-      `<div class="scoreCredit">${score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
+      `<div class="scoreCredit">${page.tag?chapter.theme+'　·　留意身边的脚步声':score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
       toggle('crosshair',s.crosshair)+
       `<label class="setting"><span>准星颜色</span><input type="color" name="crosshairColor" value="${s.crosshairColor}"></label>`+
       ['speedometer','speedBlur','limbs','ghost','invert'].map(k=>toggle(k,s[k])).join('')+
@@ -153,7 +153,9 @@ export function displayModal(page,type){
   } else if(type==='layout'){
     title='按键布局';content=layoutEditor;
   } else if(type==='help'){
-    title='操作按键';content=page.controls.touch?touchGuide(s):keyEditor;
+    const keys=keyEditor(!!page.tag);
+    title='操作按键';content=page.controls.touch?touchGuide(s,keys):keys;
+    if(page.tag)content=page.tag.help()+content;
   } else if(type==='pause'){
     const shortcut=id=>page.controls.touch?'':keyLabel(page.bindings[id]);
     title='已暂停';
@@ -162,8 +164,11 @@ export function displayModal(page,type){
       title=(name?name+'　':'')+(p.cp+1)+' / '+chapter.stages.length;
     }
     content=primary('resume','继续')
-      +line('checkpoint','回到检查点',shortcut('checkpoint'))
+      +(page.tag?page.tag.help(true):line('checkpoint','回到检查点',shortcut('checkpoint')))
       +line('restart','重新开始',shortcut('restart'))+line('help','操作按键','')+line('options','游戏设置','')+minor('menu','返回主菜单');
+  } else if(type==='tagResult'){
+    title=page.tag.round.winner==='human'?'人类获胜':'鬼阵营获胜';
+    content=page.tag.result()+primary('restart','再来一局')+minor('menu','返回主菜单');
   } else if(type==='ranks'){
     title='排行榜';
   } else if(type==='characters'){

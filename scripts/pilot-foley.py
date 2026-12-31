@@ -124,9 +124,9 @@ def build(folder):
                             (35, .88, strike(boots[2], .68, 40, 2100)),
                             (76, .31, strike(boots[4], .91, 165)),
                             (20, .064, envelope(rub(290, .72), (0, 0), (55, 1), (290, 0)))))
-    add('pilotJet', layers(410, (0, .75, strike(boots[7], .64)),
-                           (0, .143, envelope(rub(410, .79, 390, 2450),
-                                              (0, 0), (65, 1), (175, .7), (410, 0)))))
+    # Keep the original grain sequence for the slide and boom. Each of
+    # the 118 skipped grains consumed three 64-bit draws from PCG64.
+    rng.bit_generator.advance(118 * 3)
 
     # Crossfade into a matching section of continuous sole drag. The start
     # impact and tail stay outside the loop, including after resampling.

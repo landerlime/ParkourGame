@@ -98,7 +98,7 @@ test('all pilot cues fit one mono file, the drag loops cleanly and the boom last
   const rate=bytes.readUInt32LE(24);
   assert.equal(rate,24000);
   assert.equal(bytes.readUInt16LE(22),1);
-  assert.equal(Object.keys(pilotClips).length,20);
+  assert.equal(Object.keys(pilotClips).length,19);
   assert.ok(bytes.length<270000);
   let end=0;
   for(const [key,[offset,duration,from,to]] of Object.entries(pilotClips)){
@@ -164,13 +164,12 @@ test('pilot cues follow contacts and never replace a regular runner or stack on 
   }
   rig.event('kick',0,p);
   rig.event('land',11,p);
-  rig.event('jet',0,p);
   rig.event('mantle',0,p);
   rig.event('vault',0,p);
   rig.boom();
   assert.deepEqual(cues,['pilotJump','pilotGrip','pilotBrace','pilotGrip','pilotPlant',
     'pilotWall0','pilotWall1','pilotWall2','pilotWall3','pilotWall0','pilotKick','pilotLand',
-    'pilotJet','pilotBrace','pilotGrip','pilotBoom']);
+    'pilotBrace','pilotGrip','pilotBoom']);
   cues.length=0;
   rig.setPilot(false);
   rig.event('wall',0,p);

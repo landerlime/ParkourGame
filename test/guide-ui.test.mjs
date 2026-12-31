@@ -88,14 +88,21 @@ test('archived routes link to the game menu and expose three timing outcomes',()
     n.jump.firstChild.click();
     assert.ok(tick());
   }
-  for(let i=0;i<5;i++){
+  assert.deepEqual(n.maps.children.map(el=>el.textContent),['池核','后室','梦核','无限回廊','换墙实验']);
+  let played=0;
+  for(const [i,chapter] of ['一','二','三','四'].entries()){
     n.maps.children[i].click();
+    assert.ok(n.number.textContent.startsWith('第 '+chapter+' 章'));
     for(const el of n.lines.children){
       el.click();
       assert.equal(n.try.href,'dist/index.html');
+      n.play.click();
+      assert.ok(tick()&&n.clock.value>0);
+      played++;
       for(const action of n.jump.children)action.click();
       n.clock.oninput({target:{value:n.clock.max}});
       assert.doesNotMatch(n.status.textContent,/NaN|undefined/);
     }
   }
+  assert.equal(played,14);
 });

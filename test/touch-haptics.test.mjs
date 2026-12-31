@@ -12,7 +12,7 @@ function setup(){
 
 test('jumps, wall contacts and kicks feel distinct and landings follow the camera impact bands',async()=>{
   const {h,calls,advance}=setup();
-  for(const name of ['step','slide','jet','save','bump'])h.event(name);
+  for(const name of ['step','slide','save','bump'])h.event(name);
   await Promise.resolve();
   assert.deepEqual(calls,[]);
   for(const name of ['jump','wall','kick']){

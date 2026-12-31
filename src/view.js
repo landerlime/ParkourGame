@@ -191,7 +191,8 @@ export async function loadRunners(){
 
 const years=()=>import('./maps/years-view.js');
 const styles={
-  strand:()=>import('./maps/strand-cord.js'),
+  city:()=>import('./maps/city-view.js'),
+  strand:()=>import('./maps/strand-view.js'),
   station:years,shift:()=>import('./maps/shift-view.js'),dusk:years,monument:()=>import('./maps/monument-view.js'),
   summer:()=>import('./maps/summer-view.js'),
   nap:()=>import('./maps/nap-view.js'),mall:()=>import('./maps/mall-view.js')
@@ -210,9 +211,13 @@ export async function loadMaterials(id){
   if(style.flatWindows)jobs.push(style.flatWindows().then(tex=>{maps.flatWindows=tex}));
   if(style.causticMap)maps.causticMap=style.causticMap();
   if(style.mallShops)maps.shops=style.mallShops();
+  let roofCat;
+  if(style.loadCat)jobs.push(style.loadCat(texture).then(create=>{roofCat=create})
+    .catch(error=>console.warn('Rooftop cat unavailable',error)));
   await Promise.all(jobs);
   const fragment=style.surface??sun+rooms.replace('// OUTDOORS',style.lighting??outdoors).replace('// SUMMER',style.summer??'');
-  const result={maps,defines:style.defines,fragment:shared+fragment,sky:style.sky??chapterSky,toys:style.windmills?style:null,menu:style.menu};
+  const result={maps,defines:style.defines,fragment:shared+fragment,sky:style.sky??chapterSky,
+    toys:style.windmills?style:null,menu:style.menu,roofCat};
   decorated.set(id,result);
   return result;
 }
@@ -238,6 +243,7 @@ function lightTexture(pixels,volume=false){
 }
 
 export class View {
+  foundCats=new Set();
   constructor(canvas,models,noise,level) {
     this.ren=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
     this.ren.autoClear=true;
@@ -287,6 +293,7 @@ export class View {
   }
   buildWorld(data,materials){
     const un=this.un;
+    this.roofCat?.dispose();
     this.backdrop?.dispose();
     this.backdrop=materials.menu?.(un);
     this.carry?.dispose();this.carry=null;
@@ -305,11 +312,11 @@ export class View {
       this.sun=this.mirrorTarget=this.water=null;
     }
     this.world=new THREE.Scene();
+    this.roofCat=materials.roofCat?.(this.world,chapter.roofCat);
     this.data=data;
     this.mapId=chapter.id;
     const defines={...materials.defines,[chapter.id.toUpperCase()]:1};
     if(chapter.style==='pool')defines.POOL=1;
-    if(chapter.waterline!=null)defines.RACE=1;
     un.irradiance.value=data.light?lightTexture(data.light,true):null;
     const material=new THREE.ShaderMaterial({uniforms:un,vertexShader:surfaceVertex,
       fragmentShader:materials.fragment,defines});
@@ -336,9 +343,9 @@ export class View {
         group.add(mesh);
       }
       let probe=null;
-      const atlas=lightTexture(layout.atlas);
+      const atlas=layout.atlas?lightTexture(layout.atlas):null;
       if(layout.glyphs)un.signs.value=signTexture(layout.glyphs);
-      if(chapter.id==='mall'||chapter.id==='shift')probe=roomProbe(layout.fixtures,false);
+      if(!data.light||chapter.id==='mall')probe=roomProbe(layout.fixtures,chapter.id==='loop');
       if(layout.water){
         this.water=meshFrom(layout.water,new THREE.ShaderMaterial({uniforms:un,defines,vertexShader:surfaceVertex,
           fragmentShader:shared+waterColor,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}));
@@ -349,9 +356,8 @@ export class View {
       this.layouts.push({group,atlas,probe,solids,meshes:layout.meshes.filter(m=>isStatic(m.name))});
     }
     this.showPass();
-    // The office uses the actual ceiling fixtures for both the room
-    // and the runner. It has no outdoor weather or 3-D skylight field.
-    this.weather=chapter.id!=='shift'?particles(un):null;
+    // Enclosed halls use ceiling fixtures for both the room and the runner.
+    this.weather=data.light?particles(un):null;
     if(this.weather)this.world.add(this.weather);
     const [x,,z]=chapter.hero??[0,0,0];
     this.setRange({x,z:-z});
@@ -366,8 +372,10 @@ export class View {
     // don't leave all the campus scans or the runner's skin for one draw.
     const {ren,un}=this;
     const programs=[ren.compileAsync(this.scene,this.cam)];
+    if(this.roofCat)programs.push(ren.compileAsync(this.roofCat.overlay,this.roofCat.camera));
     if(this.backdrop)programs.push(ren.compileAsync(this.backdrop.mesh,this.cam));
     const uploads=[un.irradiance.value,...this.layouts.map(l=>l.atlas),un.signs.value,...Object.values(materials.maps)];
+    if(this.roofCat)uploads.push(this.roofCat.cat.material.map);
     if(first){
       const model=this.models[this.skin];
       programs.push(ren.compileAsync(this.speedLens.mesh,this.cam));
@@ -417,10 +425,11 @@ export class View {
           else add(raw);
         }
       }
-      if(chapter.id!=='shift'){
+      if(this.un.irradiance.value){
         const signs=solids.getObjectsByProperty('name','Signage');
         for(const mesh of signs)mesh.visible=false;
-        this.sun=castSun(this.ren,solids,this.un,true,this.sun);
+        const compact=chapter.id!=='city'&&chapter.id!=='dream';
+        this.sun=castSun(this.ren,solids,this.un,compact,this.sun);
         for(const mesh of signs)mesh.visible=true;
       }
     }
@@ -559,6 +568,7 @@ export class View {
         this.reflect(plane);
       }
     }
+    this.roofCat?.update(p,cam,home,amt,this.foundCats.has(this.mapId),t);
     if(this.water&&this.level>=0)this.reflect(chapter.waterline??(cam.position.z< -220?2.22:-.14));
     if(chapter.id==='mall'){
       // Hold the last landing's reflection plane through a jump. The
@@ -577,5 +587,6 @@ export class View {
     this.speedLens.draw(this.ren,cam,p,dt,home||this.level<0||settings.speedBlur===false);
     if(posed)this.body.draw(this.ren);
     if(!home&&this.skin==='pilot')this.speedLens.drawShock(this.ren,cam);
+    this.roofCat?.draw(this.ren);
   }
 }

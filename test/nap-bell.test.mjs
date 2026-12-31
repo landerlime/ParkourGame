@@ -276,6 +276,24 @@ test('从矮梁后向右转，课桌、白砖和红门沿起跳视线排列，�
   assert.ok(!p.complete);
 });
 
+test('29 号挂历前的三面条纹墙各有一根横梁，错层接到教学楼窗间墙',()=>{
+  const strips=solids.filter(o=>o.id==='parapet'&&!o.finishLane&&o.z<38);
+  const beams=solids.filter(o=>o.id==='parapet-beam');
+  assert.equal(strips.length,3);
+  assert.equal(beams.length,3);
+  assert.equal(new Set(beams.map(o=>Math.floor(o.top/4))).size,3);
+  for(const wall of strips){
+    const beam=beams.find(o=>o.x0>=wall.x0&&o.x1<=wall.x1);
+    const wing=solids.find(o=>o.id==='track-wing'&&o.x0<=beam.x0&&o.x1>=beam.x1);
+    assert.equal(beam.skin,'blueConcrete');
+    assert.ok(Math.abs(beam.width-1.615)<1e-6&&Math.abs(beam.top-beam.base-1.02)<1e-6);
+    assert.equal(beam.z0,wing.z1);
+    assert.equal(beam.z1,wall.z0);
+    assert.ok(beam.base>wall.base&&beam.top<wall.top);
+    for(const z of [wing.z1+.01,beam.z,wall.z0-.01])assert.equal(floorAt(beam.x,beam.top,z),beam);
+  }
+});
+
 test('保留 29 号挂历旁的起跳段，左墙到第一张课桌后结束',()=>{
   const [u,v]=finishPoint(125.9,36),wall=floorAt(u,36,v);
   assert.equal(wall.id,'parapet');
@@ -286,6 +304,11 @@ test('保留 29 号挂历旁的起跳段，左墙到第一张课桌后结束',()
     assert.ok((floorAt(a,36,b)?.top??0)<wall.base);
   }
   const page=decor.find(o=>o.args[0]==='last-week'&&o.args[3]===1);
+  const backing=solids.find(o=>o.id==='parapet-stop'&&o.x1===page.x);
+  assert.equal(backing.top,wall.top);
+  assert.equal(backing.base,21);
+  assert.ok(Math.abs(backing.z0-35.14)<1e-6&&Math.abs(backing.z1-38.41)<1e-6);
+  for(const z of [35.15,38.4])assert.equal(floorAt(page.x-.1,36,z),backing);
   // Both edges of the 2.01 m backing must stay in view across the bench.
   for(const [x,z] of [[127.2,38.23],[127.95,40.42],[126.7,42],[132,40]]){
     for(const side of [-1,1])for(let i=0;i<=100;i++){

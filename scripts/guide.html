@@ -75,7 +75,7 @@ footer{padding:13px 0;border-top:1px solid var(--line)}
 <div class="links"><a id="try" href="dist/index.html">进入游戏</a><a id="study" href="RouteAtlas.html#transfer">查看换墙近景</a></div>
 </aside>
 </main>
-<footer>手册中的旧关卡已下线。图形由存档关卡碰撞体与控制器实跑数据绘制。水平与纵向等比例，向右为北，向下为东。为便于读图，省略部分屋顶和装饰，上下层可能投影在同一位置。圆圈是起跑处，方块是终点。单击路线或拖动速度曲线定位。各条路线均由模拟输入跑通，时间仅供比较。</footer>
+<footer>手册记录旧版跑酷路线。图形由关卡碰撞体与控制器实跑数据绘制。水平与纵向等比例，向右为北，向下为东。为便于读图，省略部分屋顶和装饰，上下层可能投影在同一位置。圆圈是起跑处，方块是终点。单击路线或拖动速度曲线定位。各条路线均由模拟输入跑通，时间仅供比较。</footer>
 <script>
 'use strict';
 const {courses,actions,tests}=/*GUIDE*/;
@@ -126,15 +126,11 @@ function plan(p){
  for(let i=0;Y(i)<h;i+=step)stroke(g,0,Y(i),w,Y(i),'#dcdccc',.7);
  for(let i=-step;Y(i)>0;i-=step)stroke(g,0,Y(i),w,Y(i),'#dcdccc',.7);
  const fills=['#c8d7ce','#dcd9c5','#98aca2','#566159','#b77e5a','#a49777','#aab4ad','#ddd4bf'];
- for(const [z,x,dz,dx,f,,triangle] of layout){
+ for(const [z,x,dz,dx,f] of layout){
   if(lab&&(x>320||x+dx< -320||z>7500||z+dz<2950||f===1))continue;
   const u=X(z),v=Y(x),dw=dz*k,dh=dx*k;
   if(u>w||v>h||u+dw<0||v+dh<0)continue;
   g.fillStyle=fills[f];
-  if(triangle){
-    g.beginPath();for(const [z,x] of triangle)g.lineTo(X(z),Y(x));
-    g.fill();continue;
-  }
   g.fillRect(u,v,Math.max(.8,dw),Math.max(.8,dh));
   g.lineWidth=f===4?1.2:.65;g.strokeStyle=f===4?'#72462d':'#414e433f';g.strokeRect(u,v,dw,dh);
   if(f===6||f===7)stroke(g,u,v,u+dw,v+dh,'#536154',.8);
@@ -167,20 +163,6 @@ function plan(p){
    else for(const alt of course.lines)if(alt!==line)drawLine(alt,true);
  }
  drawLine(line,false);
- if(course.marks){
-   const [gates,boards,jets,marbles]=course.marks;
-   if(line.practice){
-     for(const [z,x] of jets)g.fillStyle=sky,g.fillRect(X(z)-2,Y(x)-2,4,4);
-     for(const [z,x] of boards)dot(g,X(z),Y(x),3.5,paper,green);
-     for(const [z,x] of marbles)dot(g,X(z),Y(x),5,rust);
-   }else{
-     g.textAlign='center';g.font='bold 12px sans-serif';
-     for(const [i,[z,x]] of gates.entries()){
-       const u=X(z)+(i===1?-12:0),v=Y(x)+(i<2?-16:17);
-       dot(g,u,v,9,ink);g.fillStyle=paper;g.fillText(String(i+1),u,v+4);
-     }
-   }
- }
  if(lab){
    g.textAlign='center';g.font='13px sans-serif';g.fillStyle=rust;
    for(const [where,label] of [[4450,'左挡墙'],[4802,'中墩'],[5713,'右挡墙']]){
@@ -245,9 +227,9 @@ function display(i,j=0){
  idx=i;num=j;lab=i===courses.length;course=lab?courses.find(v=>v.id==='pool'):courses[i];line=lab?tests[+$('timing').value]:course.lines[j];start=lab?405:0;
  [...$('maps').children].forEach((el,k)=>el.setAttribute('aria-pressed',i===k));
  $('clock').min=start;$('clock').max=line.time;
- $('number').textContent=lab?'附录　/　池核':i===0?'序章　/　环池':'第 '+['一','二','三','四'][i-1]+' 章　/　'+course.theme;
+ $('number').textContent=lab?'附录　/　池核':'第 '+['一','二','三','四'][i]+' 章　/　'+course.theme;
  $('title').textContent=lab?'何时离墙':course.title;
- $('count').textContent=lab?'33 次试跑':course.lines.length+' 条走法';
+ $('count').textContent=lab?tests.length+' 次试跑':course.lines.length+' 条走法';
  $('explain').textContent=lab?'沿左、右、左、右连续换墙。只改变第二次蹬墙的目标位置，观察失速发生在哪里。拖动下方滑杆，或选一种时机。':course.lesson;
  $('lines').replaceChildren();$('jump').replaceChildren();$('stats').replaceChildren();
  $('other').textContent=lab?'叠加示范线':'叠加其他路线';
@@ -270,17 +252,15 @@ function display(i,j=0){
        const d=document.createElement('span');d.textContent=s;b.append(d);
      }
    });
-   const counts=line.practice?[['瓷球','marble'],['加速','jet'],['起跳','jump'],['滑铲','slide']]:
-     [['贴墙','wall'],['蹬墙','kick'],['翻越','vault'],['滑铲','slide']];
+   const counts=[['贴墙','wall'],['蹬墙','kick'],['翻越','vault'],['滑铲','slide']];
    for(const [key,n] of counts)
       stat(key,line.events.filter(e=>e[1]===n).length+' 次');
    $('note').textContent='这条路线峰值 '+line.peak+' cm/s。'+(course.id==='loop'?'选择一个阶段，观察障碍的变化。':'选动作可跳到对应片段，多次点按可在片段间切换。');
-   if(line.practice)$('note').textContent='绿圈是跳板，蓝方块是加速带，红点是瓷球。时间计到收齐三颗为止。';
    if(course.id==='loop'){
      ['第一圈','第二圈','第三圈','门厅'].forEach((name,k)=>{
        button('jump',name,()=>seek(line.trace.find(p=>Math.min(3,p[6])===k)[0]));
      });
-   }else for(const [key,label] of [['kick','蹬墙'],['slide','滑铲'],['vault','翻越'],['jump','跳跃'],['jet','加速'],['marble','瓷球']])
+   }else for(const [key,label] of [['kick','蹬墙'],['slide','滑铲'],['vault','翻越'],['jump','跳跃']])
      if(line.events.some(e=>e[1]===key))button('jump',label,()=>next(key));
  }
  seek(lab?line.kick:0);

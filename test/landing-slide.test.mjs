@@ -6,7 +6,7 @@ import {defaultBindings} from '../src/key-bindings.js';
 import {selectLevel} from '../src/level.js';
 import {SpeedMeter} from '../src/speed-meter.js';
 
-selectLevel('race');
+selectLevel('strand');
 const run={forward:1},jump={...run,jump:true},slide={...run,crouch:true,slide:true};
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
 

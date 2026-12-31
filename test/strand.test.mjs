@@ -49,7 +49,7 @@ test('the moving caustic follows all three pools to the red pool without float g
   tex.dispose();
 });
 
-test('the Unity scene is selectable independently of the intact circuit',()=>{
+test('switching between Strand and the pool preserves independent starts and finish geometry',()=>{
   selectLevel('strand');
   const start=spawnFloor;
   assert.equal(start.id,'start');
@@ -61,9 +61,9 @@ test('the Unity scene is selectable independently of the intact circuit',()=>{
   assert.equal(base.id,'finish-pier');
   assert.equal(base.top,data.goal[4]);
   assert.equal(solids.filter(b=>b.id==='finish-rim').length,4);
-  assert.ok(!decor.some(p=>['vault','marble','springboard','jet','finish-orb'].includes(p.type)));
-  selectLevel('race');
-  assert.ok(decor.some(p=>p.type==='vault'));
+  selectLevel('pool');
+  assert.notEqual(spawnFloor,start);
+  assert.ok(decor.some(p=>p.type==='portal'));
   assert.ok(!decor.some(p=>p.type==='finish-pool'));
   selectLevel('strand');
   assert.equal(spawnFloor,start);
@@ -469,7 +469,7 @@ test('each restart has one visible pool fixture grounded beside the run-up',()=>
     const [id]=prop.args,{x,z,height,yaw}=strandStarts[id];
     const floor=floorAt(x,height,z),c=Math.cos(yaw),s=Math.sin(yaw);
     const b=new Batch(),atlas=new LightAtlas();
-    furnish(b,null,atlas,null,null,[prop]);
+    furnish(b,null,atlas,null,[prop]);
     assert.ok(atlas.contacts.has(floor),id);
     let bottom=Infinity;
     for(let i=0;i<b.p.length;i+=3){

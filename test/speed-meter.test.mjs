@@ -34,7 +34,7 @@ test('the cm/s label is centred with its digits outside the optional clock',()=>
 test('reward events count once and plain jumps, slides, falls through air and stale bonuses do not award',()=>{
   const {meter:m,p,draw}=setup();
   draw(1);
-  for(const key of ['step','slide','jump','kick','land','climb','split','marble'])m.event(key,p);
+  for(const key of ['step','slide','jump','kick','land','climb','split','pinwheel'])m.event(key,p);
   p.vy=-26;
   draw(1.1);
   assert.equal(m.count,0);
@@ -49,7 +49,8 @@ test('reward events count once and plain jumps, slides, falls through air and st
   assert.equal(m.count,2);
   p.lastVault.grade='perfect';
   m.event('vault',p);
-  m.event('jet',p);
+  p.bonus={kind:'chain',at:p.time,action:'slide',amount:.85};
+  m.event('slide',p);
   assert.equal(m.count,4);
   p.lastVault.grade='miss';
   m.event('vault',p);
@@ -302,8 +303,8 @@ test('the wall readout holds the reward before decaying through the descent',()=
   assert.equal(meter.count,1);
 });
 
-test('the race demo emits reward pulses with no feedback into the controller',()=>{
-  selectLevel('race');
+test('the pool demo emits reward pulses with no feedback into the controller',()=>{
+  selectLevel('pool');
   const m=new SpeedMeter(),pilot=new Pilot(),p=new Runner(name=>m.event(name,p));
   const reference=new Runner(),control=new Pilot();
   let best=0;

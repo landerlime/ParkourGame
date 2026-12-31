@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Runner,DT,tune} from '../src/physics.js';
 import {Controls} from '../src/input.js';
-import {turnRoll} from '../src/motion.js';
+import {checkWallLook,turnRoll} from '../src/motion.js';
 import {solids,heightAt,chapter,selectLevel} from '../src/level.js';
 
 const near=(a,b,e=1e-5)=>assert.ok(Math.abs(a-b)<e,a+' vs '+b);
@@ -407,7 +407,7 @@ test('jumping on slide release lifts the view above the lip before a mantle adva
 test('the opening arcade gives the same run with alignment on or off until the player aims a kick',t=>{
   const previous=chapter.id;
   t.after(()=>selectLevel(previous));
-  selectLevel('race');
+  selectLevel('strand');
   for(const side of [-1,1]){
     const samples=[];
     for(const enabled of [false,true]){
@@ -467,10 +467,21 @@ test('small mouse jitter stays inside the wall dead zone, regardless of input sa
   }
 });
 
+test('wall alignment yields only beyond 0.62 degrees of combined yaw and pitch',()=>{
+  for(const [x,y] of [[1,0],[0,-1],[-.6,.8]]){
+    const wall={alignYaw:Math.PI,alignPitch:.2,manual:false};
+    for(const degrees of [.619,.62,.621]){
+      const angle=degrees*Math.PI/180;
+      checkWallLook(wall,wall.alignYaw+x*angle,wall.alignPitch+y*angle);
+      assert.equal(wall.manual,degrees>.62);
+    }
+  }
+});
+
 test('a slow cumulative mouse turn gets lasting control and the next wall starts fresh',()=>{
   for(const side of [-1,1]){
     const {p,c,step}=wallControls(side);
-    for(let i=0;i<8;i++){c.look(side,0,false);step()}
+    for(let i=0;i<5;i++){c.look(side,0,false);step()}
     assert.ok(!p.wall.manual);
     c.look(side,0,false);
     const held=p.yaw;

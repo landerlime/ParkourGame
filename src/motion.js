@@ -24,13 +24,13 @@ export function wallCrest(lift,sink,duration){
 }
 
 // Anchor at contact and move the anchor only by the assisted part of yaw.
-// One degree is about eight mouse counts at the default sensitivity. Net
-// displacement tolerates hand tremor but detects a slow deliberate turn.
-const lookRadius=Math.PI/180;
+// Net displacement tolerates hand tremor but detects a slow deliberate turn.
+const lookRadius=.62*Math.PI/180;
 export function checkWallLook(w,yaw,pitch){
   if(w.alignYaw===undefined||w.manual)return;
   const dx=yaw-w.alignYaw;
-  if(Math.hypot(Math.atan2(Math.sin(dx),Math.cos(dx)),pitch-w.alignPitch)>lookRadius)w.manual=true;
+  // Allow for roundoff at the boundary when subtracting nonzero headings.
+  if(Math.hypot(Math.atan2(Math.sin(dx),Math.cos(dx)),pitch-w.alignPitch)>lookRadius+1e-12)w.manual=true;
 }
 export function wallTurnStep(w,yaw,pitch,enabled,dt){
   if(!enabled){w.alignYaw=undefined;return 0}

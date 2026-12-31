@@ -1,15 +1,14 @@
-// Standalone course capture. This scene has its own finish and no circuit
-// checkpoints. Keep both the original generator and its edit patch intact.
+// Convert the active 离岸 scene directly from captured Unity meshes.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {decodeBlock,mm} from './geometry.mjs';
-import {source,stamp} from './scene.mjs';
+import {structures,fixtures,stamp} from './strand-models.mjs';
 
 const point=([x,y,z])=>({x,y,z});
 const unique=v=>[...new Set(v)];
 const size=v=>Math.hypot(...v);
-function rotatedPier(item,original){
+function rotatedPier(item,model){
   const points=item.points.map(v=>v.map(mm));
   const ys=unique(points.map(v=>v[1]));
   const corners=unique(points.map(([x,,z])=>x+','+z)).map(s=>s.split(',').map(Number));
@@ -23,13 +22,13 @@ function rotatedPier(item,original){
     const [a,b]=corners[i],[c,d]=corners[(i+1)%4],[e,f]=corners[(i+2)%4];
     if(Math.abs((a-c)*(e-c)+(b-d)*(f-d))>.002*Math.hypot(a-c,b-d)*Math.hypot(e-c,f-d))return;
   }
-  return {id:original?.id||item.name,type:'stone',skin:original?.skin||'',base:Math.min(...ys),top:Math.max(...ys),
+  return {id:model?.id||item.name,type:'stone',skin:model?.skin||'',base:Math.min(...ys),top:Math.max(...ys),
     x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs),corners};
 }
 
 export function createStrand(nodes,links){
-  if(links.stamp!==stamp)throw Error('Unity 原图标识不匹配');
-  const lookup=new Map(links.items.map(o=>[o.gid,o.key]));
+  if(links&&links.stamp!==stamp)throw Error('Unity 原图标识不匹配');
+  const lookup=new Map(links?.items.map(o=>[o.gid,o.key]));
   const blocks=[],props=[];
   let goal;
   for(const item of nodes){
@@ -38,14 +37,14 @@ export function createStrand(nodes,links){
       goal=item.origin.map(mm);
       continue;
     }
+    // Copies receive a new GlobalObjectId but keep the key in their name.
     const key=lookup.get(item.gid)||item.name.match(/^[SP]\d{3}/)?.[0];
-    const index=Number(key?.slice(1));
     if(item.kind==='PB'){
-      const origin=source.solids[index];
+      const model=structures.get(key);
       let bodies;
-      try{bodies=decodeBlock({...item,points:item.points.map(point)},origin,item.name)}
+      try{bodies=decodeBlock({...item,points:item.points.map(point)},model,item.name)}
       catch(error){
-        const pillar=rotatedPier(item,origin);
+        const pillar=rotatedPier(item,model);
         if(!pillar)throw Error(item.name+' · '+error.message);
         bodies=[pillar];
       }
@@ -56,14 +55,14 @@ export function createStrand(nodes,links){
       }
       continue;
     }
-    const orig=source.props[index];
-    if(!orig||!['touchline','ladder','drain','water'].includes(orig.type))throw Error('未支持的设施 '+item.name);
+    const fixture=fixtures.get(key);
+    if(!fixture)throw Error('未支持的设施 '+item.name);
     const [x,y,z]=item.origin.map(mm);
-    const args=orig.args.slice();
-    if(orig.type==='water'||orig.type==='drain')args[0]=mm(args[0]*size(item.right));
-    if(orig.type==='water')args[1]=mm(args[1]*size(item.forward));
+    const {type}=fixture,args=fixture.args.slice();
+    if(type==='water'||type==='drain')args[0]=mm(args[0]*size(item.right));
+    if(type==='water')args[1]=mm(args[1]*size(item.forward));
     const q=(Math.round(Math.atan2(item.forward[0],item.forward[2])*2/Math.PI)+4)%4;
-    props.push({type:orig.type,x,y,z,q,args});
+    props.push({type,x,y,z,q,args});
   }
   if(!goal||!blocks.length||!props.some(p=>p.type==='touchline'))throw Error('缺少起跑线、建筑或终点球');
   // In this course the marker's position defines the water surface.
@@ -78,7 +77,7 @@ export function createStrand(nodes,links){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [file,unity]=process.argv.slice(2);
   const result=JSON.parse(readFileSync(file)).data.result;
-  const links=JSON.parse(readFileSync(join(unity,'Assets/ParkourRace/Editor/links.json')));
+  const links=unity&&JSON.parse(readFileSync(join(unity,'Assets/ParkourRace/Editor/links.json')));
   const {goal,blocks,props}=createStrand(result,links);
   const rows=a=>a.map(o=>'    '+JSON.stringify(o)).join(',\n');
   writeFileSync(new URL('../../src/maps/strand.json',import.meta.url),

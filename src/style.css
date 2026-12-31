@@ -223,9 +223,9 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 }
 @media(max-height:590px){
   .intro{gap:calc(var(--usableH)*.042);top:calc(var(--safeT) + var(--usableH)*.487);left:calc(var(--safeL) + max(85px,15.5vw))}
-  #title{font-size:min(calc(var(--usableH)*.13),max(50px,9.6vw))}
+  #title{font-size:min(calc(var(--usableH)*.117),max(50px,9.6vw))}
   .choices{font-size:15px}
-  .choices button{min-height:clamp(32px,calc(var(--usableH)*.096),41px)}
+  .choices button{min-height:clamp(30px,calc(var(--usableH)*.089),41px)}
   #start{margin-bottom:2px}
   #dialog,#overlay{font-size:15px}
   #heading{font-size:1.55em}
@@ -237,25 +237,24 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 /* Chapter index */
 #atlas{position:absolute;right:calc(var(--safeR) + var(--edge));bottom:calc(var(--safeB) + 15.5%);text-align:right;pointer-events:auto}
-#mapList{display:flex;align-items:center;justify-content:flex-end;gap:clamp(14px,1.8vw,42px)}
-#mapList button{letter-spacing:.18em;font-size:clamp(17px,2.52vh,27px);color:#cdcbbb;position:relative;white-space:nowrap;padding-block:7px}
+#mapList{display:flex;align-items:center;justify-content:flex-end;color:#cdcbbb}
+#atlas button{letter-spacing:.18em;position:relative;white-space:nowrap;padding-block:7px}
+#tagMode{color:#a9ebe2}
 #mapList small{font-size:.55em;margin-right:.75em;color:#c6bfaa;vertical-align:.24em}
-#mapList [aria-pressed=true],#mapList button:hover{color:#fff7db}
+#mapList [aria-pressed=true],#atlas button:hover{color:#fff7db}
 #mapList [aria-pressed=true]::after{content:"";position:absolute;bottom:0;height:1px;left:0;right:.19em;background:linear-gradient(90deg,transparent,#e3d7a8 17%,#e7ddbe 90%,transparent)}
 body[data-mode=menu] #shade{background:linear-gradient(90deg,#0b0f11bb,rgba(14,19,17,.28) 35%,transparent 62%),linear-gradient(0deg,#101312bf,rgba(17,22,18,.41) 24%,transparent 48%)}
 @media(max-width:1110px) and (min-aspect-ratio:6/5), (min-aspect-ratio:6/5) and (max-aspect-ratio:5/3){
-  #mapList{gap:1.75vw}#mapList small{display:none}
-  #mapList button{font-size:clamp(12px,1.96vw,18px)}
+  #mapList small{display:none}
   #atlas{bottom:calc(var(--safeB) + 19%)}
 }
 @media(max-aspect-ratio:6/5){
   body[data-mode=menu] #shade{background:linear-gradient(90deg,#0b0f11a8,transparent 52%,#0b101092),linear-gradient(0deg,#101312b5,transparent 53%)}
-  #atlas{top:48%;transform:translateY(-50%);bottom:auto}
-  #mapList{flex-direction:column;align-items:flex-end;gap:clamp(1px,1vh,12px);max-height:78vh;overflow-y:auto;justify-content:flex-start;touch-action:pan-y}
+  #mapList{overflow-y:auto;justify-content:flex-start;touch-action:pan-y}
   #mapList *{touch-action:pan-y}
-  #mapList button{font-size:clamp(16px,3.6vw,22px)}
+  #atlas button{font-size:clamp(16px,3.6vw,22px)}
 }
-@media(max-height:500px){#mapList button{min-height:33px}#mapList{gap:1.25vw}}
+@media(max-height:500px){#atlas button{min-height:33px}}
 
 /* Keep the type on the centreline even when a fourth digit appears. */
 #hud{--readout:clamp(24px,min(4.1vh,7vw),46px);--inset:calc(var(--safeB) + clamp(9px,3.65vh,46px))}
@@ -294,10 +293,7 @@ body[data-mode=menu] #shade{background:linear-gradient(90deg,#0b0f11bb,rgba(14,1
 @keyframes epilogue{0%,61%{opacity:0}100%{opacity:1}}
 @media(min-aspect-ratio:6/5){
   #mapList{gap:clamp(9px,1.38vw,32px)}
-  #mapList button{font-size:clamp(12px,min(2.45vh,1.55vw),27px)}
-}
-@media(max-aspect-ratio:6/5){
-  #mapList button{min-height:clamp(31px,7vh,49px)}
+  #atlas button{font-size:clamp(12px,min(2.45vh,1.55vw),27px)}
 }
 
 /* The score remains visible next to its replay, including in portrait. */
@@ -466,8 +462,7 @@ body[data-mode=replay] #pauseBtnWrap{display:none}
 #overlay[data-type=comingSoon] .primary{border:1px solid #f0d593ba;border-radius:.62em;padding:.65em 2.2em;background:#efcb7212;color:#f5dea4;font-size:1em}
 #overlay[data-type=comingSoon] .primary::after{display:none}
 @media(max-aspect-ratio:6/5) and (max-height:590px){
-  .intro,#atlas{top:calc(var(--safeT) + var(--usableH)*.435)}
-  #mapList{max-height:calc(var(--usableH) - 84px)}
+  .intro{top:calc(var(--safeT) + var(--usableH)*.435)}
 }
 @media(min-aspect-ratio:6/5) and (max-width:690px){
   #atlas{bottom:calc(var(--safeB) + max(19%,74px))}
@@ -871,27 +866,29 @@ body:not(.touching) #hud.helmet #pauseBtnWrap{
 #qualityMenu:focus-within{outline:1px solid #e6ce92;outline-offset:2px}
 #characterBtn svg{width:1.25em;height:1.25em;filter:drop-shadow(0 1px 3px #0e1612)}
 #characterBtn:is(:hover,:focus-visible){color:#fff3c9;border-color:#ffe6aa}
-/* In portrait the chapter list previously occupied the middle of the right
-   edge. Keep it as a single group below the character entry. */
+@media(min-aspect-ratio:6/5) and (max-width:690px){
+  #characterBtn{top:calc(var(--safeT) + var(--usableH)*.36)}
+}
+/* Keep the two-column course list below the character button. */
 @media(max-aspect-ratio:6/5){
-  #atlas{top:calc(var(--safeT) + var(--usableH)*.5 + 38px);bottom:auto;transform:none}
+  #characterBtn{top:calc(var(--safeT) + var(--usableH)*.5 - 44px)}
+  #atlas{top:calc(var(--safeT) + var(--usableH)*.5 - 6px);bottom:auto}
   #mapList{
     display:grid;grid-template-columns:repeat(2,max-content);gap:clamp(2px,1vh,12px) clamp(12px,4vw,34px);
     justify-items:end;max-height:calc(var(--usableH)*.5 - 110px)
   }
-  #mapList button{min-height:clamp(30px,5.2vh,48px)}
+  #atlas button{min-height:clamp(30px,5.2vh,48px)}
 }
 @media(max-aspect-ratio:6/5) and (max-width:460px){
   #mapList small{display:none}
-  #mapList button{font-size:clamp(14px,4vw,17px)}
+  #atlas button{font-size:clamp(14px,4vw,17px)}
   #characterBtn{padding-left:.6em;gap:.45em;font-size:16px}
 }
 @media(max-aspect-ratio:6/5) and (max-height:545px){
-  #atlas{top:auto;bottom:calc(var(--safeB) + var(--usableH)*.5 + 31px)}
   #mapList{max-height:calc(var(--usableH)*.5 - 98px);gap:2px 12px}
   #mapList small{display:none}
 }
 @media(min-aspect-ratio:6/5) and (max-width:690px) and (max-height:360px){
   #atlas{bottom:calc(var(--safeB) + 64px)}
-  #mapList button{min-height:28px;padding-block:4px}
+  #atlas button{min-height:28px;padding-block:4px}
 }

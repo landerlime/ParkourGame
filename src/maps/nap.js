@@ -23,6 +23,9 @@ export const napStages=[
 ].map(s=>({...s,kill:-25}));
 export const napGoal=afterGoal;
 export const napBell=napStages.length-afterStages.length;
+// On the grass in front of the red door on the northeast horizon island.
+export const napCat={x:243.86,y:8,z:144.42,height:.64,turn:2.027,popAt:1.68,
+  preview:{wide:{x:-.68,z:4.9},narrow:{x:.46,z:4.95}}};
 
 export function nap(g){
   const {deck,box,ramp}=g;

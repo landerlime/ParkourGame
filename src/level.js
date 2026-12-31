@@ -1,6 +1,6 @@
 // World-space metres. +Z is geographic north. No paths or triggers are stored
 // in the collision world. A roof, a sill and the end of a bridge are all solid.
-import {chapters,offlineMaps,defaultMap,roomDistance,raceDistrict} from './maps/catalog.js';
+import {chapters,offlineMaps,defaultMap,roomDistance} from './maps/catalog.js';
 import {gallery} from './maps/kit.js';
 import {faceGap} from './facets.js';
 export const BASE=-128;
@@ -27,7 +27,6 @@ export function district(x,y,z){
     if(z>150)return '北岸';
     return x< -135?'西侧水道':x< -16?'内池':z<17?'出发台':'长池';
   }
-  if(chapter.id==='race')return raceDistrict(x,z);
   if(chapter.id==='loop')return pass>=3?'门厅':
     Math.abs(x-32)>Math.abs(z)?(x<32?'西廊':'东廊'):(z>0?'北廊':'南廊');
   if(chapter.id!=='city'){
@@ -82,13 +81,17 @@ export let spawnFloor;
 const worlds=new Map();
 const snapshot=()=>({solids,lamps,arches,wide,decor,stations,spawnFloor});
 
-export function selectLevel(id,phase=0){
-  if(!Object.prototype.hasOwnProperty.call(levels,id))throw Error('Unknown map '+id);
-  if(id!=='loop')phase=0;
-  if(!levels[id].build)throw Error('Map not loaded '+id);
-  if(chapter.id===id&&pass===phase&&worlds.has(id+'-'+phase))return;
+// Tools also load the original timed course by ID. Passing the chase
+// descriptor selects its round rules while sharing the same geometry.
+export function selectLevel(map,phase=0){
+  const level=typeof map==='string'?levels[map]:map;
+  if(!level?.id)throw Error('Unknown map '+map);
+  const {id}=level;
+  if(id!=='loop'||level.tag)phase=0;
+  if(!level.build)throw Error('Map not loaded '+id);
   const key=id+'-'+phase;
-  chapter=levels[id];pass=phase;FINISH=chapter.gate[2]*(phase===4?-1:1);
+  if(chapter===level&&pass===phase&&worlds.has(key))return;
+  chapter=level;pass=phase;FINISH=chapter.gate[2]*(phase===4?-1:1);
   if(worlds.has(key)){
     ({solids,lamps,arches,wide,decor,stations,spawnFloor}=worlds.get(key));
     return;
@@ -112,15 +115,16 @@ if(typeof __DEV__==='undefined')selectLevel('city');
 
 // Send the mesher a snapshot, never the chapter's executable callbacks.
 // Structured cloning preserves references between a floor and its grid cells.
-export function sceneInput(id){
+export function sceneInput(map){
   const layouts=[];
-  for(let i=0;i<(id==='loop'?5:1);i++){
-    selectLevel(id,i);
+  selectLevel(map);
+  const {id,style,gate,stages,pinwheels,tag}=chapter;
+  for(let i=0;i<(id==='loop'&&!tag?5:1);i++){
+    selectLevel(map,i);
     layouts.push(snapshot());
   }
-  selectLevel(id);
-  const {style,gate,stages,pinwheels}=chapter;
-  return {map:{id,style,gate,stages,pinwheels},layouts};
+  selectLevel(map);
+  return {map:{id,style,gate,stages,pinwheels,tag},layouts};
 }
 
 // Only the worker changes its own copy of the active collision world.

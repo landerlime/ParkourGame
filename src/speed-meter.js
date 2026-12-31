@@ -72,7 +72,7 @@ export class SpeedMeter {
       if(name==='respawn')this.helmet?.recenter();
       return;
     }
-    if(name!=='wall'&&name!=='jet'&&
+    if(name!=='wall'&&
        !(p.bonus?.kind==='chain'&&name===(p.bonus.action??'jump')&&p.bonus.at===p.time)&&
        !(name==='vault'&&p.lastVault?.grade==='perfect'))return;
     const tenths=Math.round(displaySpeed(p)*10);
@@ -90,7 +90,7 @@ export class SpeedMeter {
     this.last=p.time;
     // Snapshot this contact. The simulation retains its previous bonus on
     // vaults and boost pads, neither of which pays a fixed velocity delta.
-    const amount=name==='wall'?tune.wallBoost:
+    const amount=name==='wall'?(p.motion??tune).wallBoost:
       name==='jump'||name==='slide'?p.bonus.amount:null;
     this.reward={name,cm:amount==null?null:Math.round(amount*100)};
     // Multiple rewards before the next draw share one flash.

@@ -8,7 +8,7 @@
   float dirt=flecks(uv);
   float macro=texture2D(grain,uv*.029).r;
   #ifdef POOL
-    #ifdef RACE
+    #ifdef STRAND
       float waterline=-2.35;
     #else
       float waterline=P.z< -222.?2.22:-.14;
@@ -19,10 +19,9 @@
     float glaze=hash21(floor(grid));
     float gloss=.82+.11*glaze+.07*macro+.43*dirt;
     vec3 material=c*(gloss-.38*seams-.08*bevel+.061*joint(grid-.015,.009));
-    #ifdef RACE
+    #ifdef STRAND
       if(an.y<.5){
-        // Cracked and re-glazed pool courses. The border follows the actual
-        // water level, including inside the recessed bays of the court.
+        // Damp tiles below the painted bands on the sea walls.
         float row=floor(P.y/.4);
         float border=(row== -2.||row==10.||row==38.)?1.:0.;
         float damp=1.-smoothstep(-2.3,-.25,P.y+.35*macro+.22*glaze);
@@ -71,7 +70,7 @@
     float line=texture2D(grain,waterUV*.171+shift*.125-t).r;
     float caustic=pow(max(0.,1.-abs(line-.48)*3.8),3.);
     c+=vec3(.067,.151,.137)*caustic*shallow*(.45+.86*sunLit);
-    #ifdef RACE
+    #ifdef STRAND
       c+=vec3(.026,.094,.094)*(.44+.56*caustic)*(1.-smoothstep(.3,8.,P.y))*(1.-sunLit);
     #endif
     if(below>0.)c=mix(c,c*vec3(.4,1.03,1.08)+vec3(.052,.178,.157),smoothstep(.01,.48,below));

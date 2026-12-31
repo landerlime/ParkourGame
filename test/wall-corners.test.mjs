@@ -57,10 +57,10 @@ test('left and right inside turns on ascent keep overspeed, manual aim and the n
   }
 });
 
-test('a late right-angle turn continues sinking in both directions around the race pavilion',()=>{
-  for(const [x,z,yaw,exit,id] of [[6.88,4,Math.PI,-Math.PI/2,'south-wall'],[-12,-14.43,Math.PI/2,0,'pool-edge']]){
-    const {p,step}=run('race',x,4,z,yaw,T.ground);
-    while(p.time<1.33)step();
+test('a late right-angle turn continues sinking in both directions around the Strand pavilion',()=>{
+  for(const [x,z,yaw,exit,id] of [[6.88,4,Math.PI,-Math.PI/2,'south-wall'],[-10.2,-14.43,Math.PI/2,0,'pool-edge']]){
+    const {p,step}=run('strand',x,4,z,yaw,T.ground);
+    while(p.time<1.25)step();
     assert.ok(p.vy<0);
     p.yaw=exit;
     for(let i=0;i<40;i++)step();

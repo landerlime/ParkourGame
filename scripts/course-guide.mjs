@@ -1,27 +1,20 @@
-// Offline field guide for the circuit and the four chapters. Generate it from the
-// active collision sets, not a separate sketch or a scripted animation.
+// Rebuild the four chapters from the collision geometry and simulated runs.
 import {writeFileSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {selectLevel,solids,pass,chapter,district} from '../src/level.js';
 import {runs} from '../src/maps/runs.js';
-import {raceLine} from '../src/maps/race-line.js';
-import {raceSplits} from '../src/maps/catalog.js';
-import {boards,jets,marbles} from '../src/maps/race.js';
-import {landingLine,practiceLine} from '../test/race-lines.mjs';
 import {options} from '../test/map-lines.mjs';
 import {DT,Runner,tune} from '../src/physics.js';
 import {Pilot} from '../src/pilot.js';
 
 const titles={
-  race:['外圈连续换墙','外圈落台再起','内场收集三颗瓷球'],
   pool:['分水墙与东堤','西看台与高台','浅池与中央水槽','切过水塔'],
   backrooms:['北厅与分拣带','档案架与外廊','下沉库房与内廊','柜顶换墙'],
   dream:['天桥与校舍外廊','东坡与教学楼底层','西侧屋脊','穿过旧校舍'],
   loop:['顺时针换墙','逆时针绕行']
 };
 const lessons={
-  race:'从出发台向北，过四座计时拱后回到原点。北岸隔墙交错，末段要借斜墙转向，提前蹬向对岸。内场可从起点左侧进入，圆纹跳板送你上楼，条纹加速带帮你跨过屋顶。收集瓷球是独立的练习。',
   pool:'在第一道挡墙前蹬向右墙。等中墩从左侧视野退出，再蹬向左墙。失手会落进水槽，沿水底就能走出来。',
   backrooms:'起点和终点相隔一层楼。穿过东厅的投递口，在分拣带两侧连续换墙，或者沿内廊切过弯角。门前的格栅能看见楼下。',
   dream:'草坡把速度送进第一条夹道。红色高架的墙脚开着侧门，掉下去可以沿草坡返回。末段可以穿校舍，也可以上屋顶。',
@@ -30,12 +23,6 @@ const lessons={
 const actions=['stand','run','max','wall','climb','slip','vault','mantle','slide','air','low','walk','jump','duck','crouch','fall'];
 const cm=v=>Math.round(v*100);
 function viewPlan(o){
-  if(chapter.id==='race'){
-    if(o.id==='basin'||o.type==='arch'||o.id.startsWith('portico-')||
-       o.base>=8&&o.top-o.base>3||o.base>=7&&o.top<19&&o.type!=='slab')return -1;
-    if(o.cut||o.stop)return 4;
-    if(o.base<0&&o.top>11)return 3;
-  }
   if(o.id.endsWith('ceiling')||o.skin==='coffers')return -1;
   if(o.divider||o.stop)return 4;
   if(o.type==='sill')return 5;
@@ -56,17 +43,16 @@ function viewPlan(o){
 }
 function layout(id,phase){
   selectLevel(id,phase);
-  return solids.map(o=>[cm(o.z0),cm(o.x0),cm(o.depth),cm(o.width),viewPlan(o),cm(o.top),
-    ...(o.cut?[o.cut.points.map(([x,z])=>[cm(z),cm(x)])]:[])])
+  return solids.map(o=>[cm(o.z0),cm(o.x0),cm(o.depth),cm(o.width),viewPlan(o),cm(o.top)])
     .filter(v=>v[4]!==-1).sort((a,b)=>a[4]-b[4]||a[5]-b[5]);
 }
 function record(id,plan,trial=false){
   selectLevel(id);
-  const trace=[],events=[],bot=new Pilot(plan),practice=plan===practiceLine;
+  const trace=[],events=[],bot=new Pilot(plan);
   let n=0,low=Infinity,action=-1,lastZone='',zone=-1;
   const zones=[],take=(key)=>events.push([n,key]);
   const p=new Runner(key=>{
-    if(['wall','kick','slide','vault','climb','jump','bump','lap','marble','jet'].includes(key))take(key);
+    if(['wall','kick','slide','vault','climb','jump','bump','lap'].includes(key))take(key);
   });
   function sample(){
     const here=district(p.x,p.y,p.z);
@@ -83,21 +69,20 @@ function record(id,plan,trial=false){
     p.tick(bot.drive(p));
     if(p.falls)throw Error(id+' 路线掉落');
     if(trial&&p.z>=46)low=Math.min(low,p.speed);
-    const done=p.complete||trial&&p.z>=74||practice&&p.marbles===7;
+    const done=trial?p.z>=74:p.complete;
     if(done||n%(trial?3:8)===0||events.at(-1)?.[0]===n||actions[action]!==p.action)sample();
     if(done)break;
   }
-  if(practice?p.marbles!==7:!trial&&!p.complete||trial&&p.z<74)throw Error(id+' 未完成');
-  return {trace,zones,events,time:n,peak:cm(p.peak),metres:cm(p.travelled),practice:practice||undefined,low:trial?cm(low):undefined};
+  if(trial?p.z<74:!p.complete)throw Error(id+' 未完成');
+  return {trace,zones,events,time:n,peak:cm(p.peak),metres:cm(p.travelled),low:trial?cm(low):undefined};
 }
 export function measure(){
   const courses=[];
-  for(const id of ['race',...Object.keys(runs)]){
+  for(const id of Object.keys(runs)){
     const plans=Array.from({length:id==='loop'?5:1},(_,i)=>layout(id,i));
-    const paths=id==='race'?[raceLine,landingLine,practiceLine]:[runs[id],...options[id]];
+    const paths=[runs[id],...options[id]];
     const lines=paths.map((p,i)=>({title:titles[id][i],...record(id,p)}));
-    const marks=id==='race'?[raceSplits,boards,jets,marbles].map(pts=>pts.map(([x,z])=>[cm(z),cm(x)])):undefined;
-    courses.push({id,title:chapter.title,theme:chapter.theme,lesson:lessons[id],plans,lines,marks});
+    courses.push({id,title:chapter.title,theme:chapter.theme,lesson:lessons[id],plans,lines});
   }
   const tests=Array.from({length:33},(_,i)=>{
     const at=46.5+i*.25;

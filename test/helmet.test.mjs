@@ -48,7 +48,9 @@ test('helmet reads live contacts and timing without treating ordinary jumps as r
   m.event('slide',p);draw();
   assert.equal($('rewardLabel').textContent,'滑铲奖励');
   assert.equal($('rewardValue').textContent,'+1.23 m/s');
-  m.event('jet',p);draw();
+  p.lastVault={grade:'perfect'};
+  m.event('vault',p);draw();
+  assert.equal($('rewardLabel').textContent,'完美翻越');
   assert.equal($('comboValue').textContent,'×4');
   assert.equal($('rewardValue').textContent,'');
   p.time+=2.21;draw();
@@ -68,7 +70,7 @@ test('slower rewards cannot stack or renew the helmet combo, even between frames
   assert.equal($('rewardLabel').textContent,'续连目标');
   assert.equal($('rewardValue').textContent,'21.0 m/s');
   assert.equal($('chain').style['--hit'],'0.000');
-  p.vz=20.4;p.time=1.3;m.event('jet',p);
+  p.vz=20.4;p.time=1.3;m.event('wall',p);
   p.vz=19;p.time=2.1;
   p.bonus={kind:'chain',at:p.time,action:'jump',amount:.85};
   m.event('jump',p);draw();
@@ -102,7 +104,8 @@ test('a short dip suspends red combo feedback until a reward matches the display
 
 test('losing 15% for 0.3 seconds breaks the chain without waiting for a render or reward',()=>{
   const {m,p,$,draw}=setup();
-  p.vz=20;m.event('wall',p);m.event('jet',p);
+  p.vz=20;m.event('wall',p);
+  p.lastVault={grade:'perfect'};m.event('vault',p);
   p.vz=17;
   for(let i=0;i<36;i++){
     p.time+=DT;
@@ -117,8 +120,8 @@ test('losing 15% for 0.3 seconds breaks the chain without waiting for a render o
   assert.equal($('comboValue').textContent,'×2');
 });
 
-test('the race demo builds combos at speed and finishes identically with the helmet',()=>{
-  const {m,p,draw}=setup('race'),reference=new Runner();
+test('the pool demo builds combos at speed and finishes identically with the helmet',()=>{
+  const {m,p,draw}=setup('pool'),reference=new Runner();
   const pilot=new Pilot(),control=new Pilot();
   let best=0;
   for(let i=0;i<60/DT&&!p.complete;i++){

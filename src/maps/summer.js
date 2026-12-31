@@ -7,6 +7,10 @@ export const pinwheels=[
   {x:71,y:-7.2,z:-110,name:'地下室',color:0xf7860c},
   {x:128,y:4,z:-152,name:'乒乓室',color:0x8a69ff}
 ];
+// Building 9 faces the shop and the flags. Its visible slab sits .225 m
+// above the collision shell. Place the paws just outside the middle stairwell.
+export const summerCat={x:14.65,y:16.505,z:-54.83,height:.64,turn:-.38,popAt:1.68,
+  preview:{wide:{x:.86,z:-2.42},narrow:{x:.39,distance:4.4}}};
 // The first pole is the example. The other four accept any head.
 export const poles=[
   {x:4.06,y:1.84,z:-5.8},{x:2.55,y:1.59,z:-5.34},{x:.85,y:1.47,z:-5.18},

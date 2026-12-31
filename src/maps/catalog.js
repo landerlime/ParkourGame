@@ -1,3 +1,6 @@
+import {courses} from './fixtures.js';
+import {arenaSpawns} from './tag-spawns.js';
+
 export const maps=[
   {id:'strand',style:'pool',theme:'离岸',number:'壹',
     goal:'跳进海面上的红色水池',
@@ -49,16 +52,24 @@ export const maps=[
     hero:[-1.28,1.77,-.7,.106,.003,64]}
 
 ];
-export const chapters=Object.fromEntries(maps.map(v=>[v.id,v]));
+// Chase maps share the original geometry, outside the numbered timed courses.
+// Keep the original pool link working as the default chase destination.
+export const arenas=courses.map(m=>({...m,tag:true,arena:m.id,spawns:arenaSpawns[m.id],
+  ...(m.id==='pool'?{id:'tag',style:'pool'}:{})}));
+export const chapters=Object.fromEntries([...maps,...arenas].map(v=>[v.id,v]));
 export const laps=3,ringSide=64;
 export const defaultMap='strand';
-export function initialMap(requested){
+export function initialMap(requested,arena){
+  if(requested==='tag')return arenas.find(m=>m.arena===arena)??chapters.tag;
   return maps.find(m=>m.id===requested)??chapters[defaultMap];
 }
 
 // Only menu metadata is needed before a choice. Keep each layout and its
 // gameplay data in the same lazy chunk, including any Unity replacements.
 const loaders={
+  tag:()=>import('./pool.js'),
+  backrooms:()=>import('./backrooms.js'),dream:()=>import('./dream.js'),
+  loop:()=>import('./loop.js'),city:()=>import('./city-layout.js'),
   strand:()=>import('./strand.js'),nap:()=>import('./nap.js'),
   mall:()=>import('./mall.js'),summer:()=>import('./summer.js'),
   station:()=>import('./station.js'),shift:()=>import('./shift.js'),
@@ -69,7 +80,9 @@ export async function prepareCourse(id){
   const m=chapters[id];
   if(m.build)return;
   const data=await loaders[id]();
-  if(id==='strand')Object.assign(m,{gate:data.strandGoal,waterline:data.strandWaterline,checkpoints:data.strandStarts});
+  if(id==='strand')Object.assign(m,{gate:data.strandGoal,waterline:data.strandWaterline,
+    checkpoints:data.strandStarts,roofCat:data.strandCat});
+  if(id==='nap')m.roofCat=data.napCat;
   if(id==='nap'||id==='mall'){
     const stages=data[id+'Stages'];
     Object.assign(m,{stages,gate:data[id+'Goal'],openFinish:true,bellAt:data.napBell,
@@ -81,53 +94,23 @@ export async function prepareCourse(id){
   }
   if(id==='summer'){
     const {pinwheels,poles,fitting,cicadaTrees,summerGoal}=data;
-    Object.assign(m,{pinwheels,poles,fitting,cicadaTrees,gate:summerGoal,
+    Object.assign(m,{pinwheels,poles,fitting,cicadaTrees,gate:summerGoal,roofCat:data.summerCat,
       marks:[[0,'梧桐里'],...pinwheels.map(({name},i)=>[i+1,name]),[5,'梧桐里']]});
   }
-  m.build=data[id];
+  m.build=id==='loop'?(g,phase)=>data.loop(g,phase,ringSide,laps):data[m.arena??id];
 }
 
 export const ringAngle=(x,z)=>Math.atan2(z,ringSide/2-x);
 export const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
-// The four split volumes correspond to the dry landings between galleries.
-// Each row is centre X/Z, half-width/depth, and safe X/Z/yaw.
-export const originalSplits=[
-  [.29,62.09,6.6,.65,0,63,0],[-8.91,174.43,1,6.6,-10,173,-Math.PI/2],
-  [-162.64,172.79,7.35,.65,-161,171,Math.PI],[-151.58,33.63,3.65,.65,-152,32,Math.PI]
-];
-export let raceSplits=originalSplits;
-
 // Node's route tests and guide generators select maps synchronously.
 // Both browser builds eliminate this branch and start with an empty cache.
 export const offlineMaps=[];
 if(typeof __DEV__==='undefined'){
-  const {fixtures,splits}=await import('./fixtures.js');
-  offlineMaps.push(...fixtures(ringSide,laps));
-  raceSplits=splits??originalSplits;
-  await Promise.all(maps.map(m=>prepareCourse(m.id)));
-}
-export function raceDistrict(x,z){
-  if(x> -15&&z<14)return '出发台';
-  if(x> -12&&z<163)return z<62?'浅池跳台':'双水道';
-  if(z>=162)return x> -75?'北岸':'错墙廊';
-  if(x< -144&&z>10)return z>80?'西池':'落水井';
-  if(z<12)return x< -104?'回水弯':x< -66?'换墙间':'高跳台';
-  return '内场';
-}
-function raceBearing(p){
-  const {x,z,cp}=p;
-  if(cp===0&&z<54&&x> -9)return [0,64,'浅池跳台'];
-  if(cp===1&&x> -9&&z<158)return [0,159,'双水道'];
-  if(cp===2&&z>156&&x> -148)return [Math.max(-157,x-27),x< -80?176:174,'错墙廊'];
-  if(cp===3&&z>44&&x< -140)return [z>135?-162:z>70?-155:-152,Math.max(33,z-28),'西池'];
-  if(cp===4){
-    if(z>9&&x< -140)return [-151,3,'回水弯'];
-    if(x< -26)return [Math.min(-16,x+24),x< -123?2:x< -75?0:-5,'高跳台'];
-    if(x< -9)return [-4,-5,'出发台'];
-    return [0,.06,'冲线'];
+  await Promise.all([...maps,...arenas].map(m=>prepareCourse(m.id)));
+  for(const m of courses){
+    const {build}=arenas.find(a=>a.arena===m.id);
+    offlineMaps.push({...m,build});
   }
-  const [u,v]=raceSplits[Math.min(cp,3)];
-  return [u,v,'第'+['一','二','三','四'][Math.min(cp,3)]+'道计时拱'];
 }
 export function roomDistance(x,z,y=0){
   if(z< -12||x<17&&z<29&&y>=4.5){
@@ -160,7 +143,6 @@ export function bearing(map,p){
     const next=map.stages[p.cp+1];
     return next?[next.x,next.z,next.name]:[map.gate[0],map.gate[2]];
   }
-  if(map.id==='race')return raceBearing(p);
   // The exit is directly over the lobby. Point to a visible connection,
   // without requiring any particular doorway or checkpoint.
   if(map.id==='backrooms'){

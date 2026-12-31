@@ -6,7 +6,7 @@ import {placePads} from '../src/touch-layout.js';
 import {selectLevel,solids} from '../src/level.js';
 import {Runner,tune,DT} from '../src/physics.js';
 
-function phone(t,rotated=false,level='race'){
+function phone(t,rotated=false,level='strand'){
   selectLevel(level);
   const elements={};
   for(const id of ['world','touch','jump','leftJump','slide','stick','knob','runLock']){
