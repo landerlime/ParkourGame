@@ -1,7 +1,7 @@
 import {wallPace} from './pace.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Runner,DT,kickAngleFloor,tune as T,climbAngleDefaults,maxClimbAngle} from '../src/physics.js';
+import {Runner,DT,kickAngleFloor,tune as T,climbAngleDefaults,minClimbAngle,maxClimbAngle} from '../src/physics.js';
 import {wallCrest} from '../src/motion.js';
 import {floorAt,selectLevel} from '../src/level.js';
 
@@ -279,7 +279,7 @@ test('wall transfers climb up to 21.7 degrees either side of the receiving norma
 });
 
 test('custom transfer cone is symmetric and independent of the ordinary climb setting',()=>{
-  for(const side of [-1,1])for(const sign of [-1,1])for(const degrees of [0,12.3,30,40,41,45,50,55]){
+  for(const side of [-1,1])for(const sign of [-1,1])for(const degrees of [5,12.3,30,40,41,45,50,55]){
     for(const offset of [degrees,degrees+.1]){
       const {p,target}=crossGap(side,true,90,90+sign*offset,forward,
         {transferClimbAngle:degrees,climbAngle:degrees<20?40:5});
@@ -700,7 +700,7 @@ test('a forward air catch works on descent without a takeoff, a jump press or a 
 });
 
 test('inward turns use a separate inclusive angle on each side of the normal, independent of pitch',()=>{
-  for(const side of [-1,1])for(const turn of [-1,1])for(const angle of [0,9.8,18.5,40,50,55]){
+  for(const side of [-1,1])for(const turn of [-1,1])for(const angle of [5,9.8,18.5,40,50,55]){
     const {p,contacts}=besideBell(side);
     p.setClimbAngles({climbAngle:2,transferClimbAngle:3,runToClimbAngle:angle});
     advance(p,.15);
@@ -988,6 +988,63 @@ test('releasing W lets go of an automatic climb, a deliberate stationary space g
   assert.ok(q.scramble&&!q.scramble.automatic&&q.vy>0);
 });
 
+test('tapping forward on a front climb spends the same ascent until touchdown',()=>{
+  selectLevel('strand');
+  try{
+    for(const first of [{jump:true},jump]){
+      // Start against the tall wall behind the departure deck.
+      const {p}=runner({z:-14.38,yaw:Math.PI,lastYaw:Math.PI});
+      p.tick(first);
+      advance(p,.75);
+      assert.equal(p.scramble?.o.id,'south-wall');
+      const elapsed=p.wallTime;
+      p.tick({});
+      advance(p,T.wallLost);
+      assert.equal(p.action,'climb');
+      near(p.wallTime,elapsed+T.wallLost);
+      advance(p,.6);
+      assert.equal(p.action,'slip');
+      for(let i=0;i<8&&!p.ground;i++){
+        const y=p.y;
+        p.tick({});
+        advance(p,.35);
+        assert.ok(p.y<y);
+        if(!p.ground)assert.equal(p.action,'slip');
+      }
+      assert.ok(p.ground);
+      p.tick({jump:true});
+      assert.equal(p.action,'climb');
+      near(p.vy,T.climbBase);
+    }
+  }finally{selectLevel('city')}
+});
+
+test('releasing a front grip and turning sideways on the same wall cannot refresh lift',()=>{
+  for(const side of [-1,1]){
+    const {p}=besideBell(side,{yaw:side*Math.PI/2,vz:0});
+    advance(p,1.3);
+    assert.equal(p.action,'slip');
+    p.tick({});
+    p.yaw=0;
+    advance(p,T.wallLost);
+    assert.ok(p.wall&&p.vy<0);
+    p.yaw=side*Math.PI/2;
+    p.tick(forward);
+    assert.equal(p.action,'slip');
+  }
+});
+
+test('a front re-grip below a flush storey seam keeps the spent climb',()=>{
+  const {p}=runner({x:-3.29,y:18,floor:18,z:153,ground:false,coyote:0,yaw:-Math.PI/2});
+  advance(p,2.8);
+  assert.equal(p.scramble?.o.id,'left-pipe-stair');
+  p.tick({});
+  advance(p,.4);
+  assert.equal(p.scramble?.o.id,'left-pipe');
+  assert.equal(p.action,'slip');
+  near(p.vy,-T.wallSink);
+});
+
 test('held descent follows flush storeys and permits a turn just below the seam',()=>{
   for(const seconds of [3,5]){
     const {p}=runner({x:-3.29,y:18,floor:18,z:153,ground:false,coyote:0,yaw:-Math.PI/2});
@@ -1177,7 +1234,7 @@ test('when front and side probes both hit, the view normal decides climb vs wall
 });
 
 test('custom ordinary contact angles leave no gap between climbing and side-running',()=>{
-  for(const side of [-1,1])for(const direction of [-1,1])for(const degrees of [0,9.8,25,40,41,45,50,55]){
+  for(const side of [-1,1])for(const direction of [-1,1])for(const degrees of [5,9.8,25,40,41,45,50,55]){
     for(const offset of [degrees,degrees+.1]){
       const yaw=side*(90+direction*offset)*Math.PI/180;
       const {p}=besideBell(side,{yaw,lastYaw:yaw});
@@ -1199,12 +1256,15 @@ test('custom ordinary contact angles leave no gap between climbing and side-runn
 
 test('climb limits survive restarting and restore the exact original thresholds per player',()=>{
   const p=new Runner(),other=new Runner();
+  assert.equal(minClimbAngle,5);
   assert.equal(maxClimbAngle,55);
+  p.setClimbAngles({climbAngle:0,transferClimbAngle:4.9,runToClimbAngle:1});
+  for(const dot of [p.faceClimb,p.transferClimb,p.runToClimb])near(dot,Math.cos(minClimbAngle*Math.PI/180));
   assert.deepEqual(climbAngleDefaults,{climbAngle:31.8,transferClimbAngle:21.7,runToClimbAngle:18.5});
   p.setClimbAngles({climbAngle:200,transferClimbAngle:-2,runToClimbAngle:7.26});
   p.newRun();
   near(p.faceClimb,Math.cos(maxClimbAngle*Math.PI/180));
-  assert.equal(p.transferClimb,1);
+  near(p.transferClimb,Math.cos(minClimbAngle*Math.PI/180));
   near(p.runToClimb,Math.cos(7.3*Math.PI/180));
   assert.equal(other.faceClimb,T.faceClimb);
   assert.equal(other.transferClimb,T.transferClimb);

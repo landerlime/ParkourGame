@@ -75,7 +75,7 @@ test('even facing a high wall, W + Space jumps first while Space alone can climb
 });
 
 test('standing climbs respect the ordinary angle even when the transfer angle differs',()=>{
-  for(const side of [-1,1])for(const degrees of [0,18.5,40,45,55]){
+  for(const side of [-1,1])for(const degrees of [5,18.5,40,45,55]){
     for(const offset of [degrees,degrees+.1]){
       const {p}=approach(side,90-offset,.32,0);
       p.setClimbAngles({climbAngle:degrees});

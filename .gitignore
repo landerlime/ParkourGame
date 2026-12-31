@@ -26,6 +26,7 @@ __pycache__/
 
 # 构建和发布产物。根目录的两份路线 HTML 是回归测试输入。
 /dist/
+/Builds/
 /previews/
 /*.zip
 /Toy-发布素材/

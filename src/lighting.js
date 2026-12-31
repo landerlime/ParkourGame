@@ -118,8 +118,6 @@ export function castSun(renderer,scene,uniforms,compact=false,target=null){
   if(chapter.id==='monument')eye.set(0,4,-73);
   if(chapter.id==='station'||chapter.id==='dusk')eye.set(28,4,-77);
   if(summer)eye.set(64,6,76);
-  // Include the last row of offshore columns as well as the starting canopy.
-  if(chapter.id==='tag')eye.set(0,6,-178);
   const camera=summer?new THREE.OrthographicCamera(-121,121,117,-117,1,970):
     chapter.stages?new THREE.OrthographicCamera(-164,164,158,-158,1,970):
     south?new THREE.OrthographicCamera(-199,199,193,-193,1,970):

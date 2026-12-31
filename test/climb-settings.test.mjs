@@ -13,6 +13,7 @@ test('the live sector shows the selected half-angle on both sides and resets jus
   const root={querySelector:q=>nodes[q],querySelectorAll:q=>nodes[q]};
   bindClimbSettings(root,{settings,set(key,value){settings[key]=normalizeClimbAngle(key,value)}});
   assert.match(root.innerHTML,/data-angle="runToClimbAngle">跑墙转攀爬</);
+  assert.match(root.innerHTML,/id="climbRange" type="range" min="5" max="55" step="0.1"/);
   function check(degrees){
     assert.equal(+slider.value,degrees);
     assert.equal(output.textContent,'±'+degrees.toFixed(1)+'°');
@@ -32,20 +33,28 @@ test('the live sector shows the selected half-angle on both sides and resets jus
   assert.ok(more.disabled);
   tabs.find(tab=>tab.dataset.angle==='climbAngle').onclick();check(31.8);
   assert.equal(slider['aria-label'],'平地攀爬触发角度');
-  slider.value='0';slider.oninput();check(0);
+  slider.value='0';slider.oninput();check(5);
   assert.ok(less.disabled);
-  more.onclick();check(.1);
+  more.onclick();check(5.1);
   const turn=tabs.find(tab=>tab.dataset.angle==='runToClimbAngle');
   turn.onclick();check(18.5);
   assert.equal(turn['aria-pressed'],'true');
   assert.equal(slider['aria-label'],'跑墙转垂直攀爬触发角度');
   less.onclick();check(18.4);
-  tabs.find(tab=>tab.dataset.angle==='climbAngle').onclick();check(.1);
+  tabs.find(tab=>tab.dataset.angle==='climbAngle').onclick();check(5.1);
   turn.onclick();check(18.4);
   reset.onclick();check(18.5);
-  tabs.find(tab=>tab.dataset.angle==='climbAngle').onclick();check(.1);
+  tabs.find(tab=>tab.dataset.angle==='climbAngle').onclick();check(5.1);
   reset.onclick();check(31.8);
   tabs.find(tab=>tab.dataset.angle==='transferClimbAngle').onclick();check(55);
   less.onclick();check(54.9);
   reset.onclick();check(21.7);
+  for(const tab of tabs){
+    tab.onclick();
+    slider.value='5.1';slider.oninput();
+    assert.ok(!less.disabled);
+    less.onclick();check(5);
+    assert.ok(less.disabled);
+    reset.onclick();check(climbAngleDefaults[tab.dataset.angle]);
+  }
 });

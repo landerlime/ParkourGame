@@ -10,7 +10,7 @@ import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const sharp=createRequire(import.meta.url)('sharp');
 const [file,chapter='strand']=process.argv.slice(2);
-if(!file||!['strand','nap','summer'].includes(chapter))throw Error('Usage: node scripts/strand-cat.mjs model.fbx [strand|nap|summer]');
+if(!file||!['strand','nap','summer','mall'].includes(chapter))throw Error('Usage: node scripts/strand-cat.mjs model.fbx [strand|nap|summer|mall]');
 const bytes=await readFile(file);
 let image;
 // Resolve the referenced texture without a browser DOM.
@@ -20,6 +20,11 @@ model.updateMatrixWorld();
 const mesh=model.getObjectByProperty('isMesh',true);
 // The source looks along +X. Bake the import transform and turn to face +Z.
 const geo=mergeVertices(mesh.geometry.applyMatrix4(mesh.matrixWorld).rotateY(-Math.PI/2),1e-6);
+// Guanyu.fbx uses centimetres. Guanyu.mat supplies the local atlas.
+if(chapter==='mall'){
+  geo.scale(.01,.01,.01);
+  image=join(dirname(file),'GuanyuUV.jpg');
+}
 const {position:p,uv,normal:n}=geo.attributes;
 const out=new Uint16Array(1+6*p.count+geo.index.count);
 out[0]=p.count;

@@ -1,4 +1,5 @@
 import {View,loadRunners,loadMaterials} from './view.js';
+import {watchNewYear} from './fireworks.js';
 import {lightAt} from './lighting.js';
 import {Runner,DT,climbAngleDefaults,normalizeClimbAngle} from './physics.js';
 import {Recording} from './ghost.js';
@@ -22,7 +23,7 @@ import {TouchLayout} from './touch-layout.js';
 import {TouchHaptics} from './touch-haptics.js';
 import {bindViewport,viewport} from './viewport.js';
 import {clamp,rainAmount,selectLevel,chapter} from './level.js';
-import {maps,arenas,chapters,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
+import {maps,defaultMap,initialMap,prepareCourse} from './maps/catalog.js';
 import {$,bindHomeQuality,updateHomeQuality,displayModal,say,updateShortcuts,updateAudio,updateRecord,updateSkinOption,updateGyroOption,screenButton,hud,plungeOpacity} from './interface.js';
 import {SceneCache,prepareScene} from './scene-cache.js';
 import {showLoading,progress,reveal,hideLoading,failed} from './loading.js';
@@ -61,7 +62,7 @@ if(saved.volume===0&&saved.music===undefined)settings.music=0;
 // Migrate only the preference object. Recorded runs are stored separately.
 if(Object.keys(saved).some(k=>!knownSetting(k)))storage.save('preferences',settings);
 const query=new URLSearchParams(location.search);
-const initial=initialMap(query.get('map'),query.get('arena'));
+const initial=initialMap(query.get('map'));
 // The standalone development build is for offline playtesting. The dev
 // server also supports normal locked play, so opt in there via the URL.
 const playtest=__DEV__&&(!__WEB__||query.has('playtest'));
@@ -102,18 +103,17 @@ const page={
     }
     return true;
   },
-  mode:'menu',modal:'',settings,record:false,tag:null,course:chapters[defaultMap],
+  mode:'menu',modal:'',settings,record:false,
   best:null,loading:false,replay:null,capture:null,
   view:null,controls:null,player:null,tape:null,foley:new Foley(),meter:new SpeedMeter(),
   get ghost(){return this.view.ghost},
   inMenu(){return !this.loading&&this.mode==='menu'&&!this.modal},
   playable(){return !this.loading&&this.mode==='run'&&!this.modal},
   cycle(dir){
-    const list=chapter.tag?arenas:maps;
-    this.choose(list[(list.indexOf(chapter)+dir+list.length)%list.length]);
+    this.choose(maps[(maps.indexOf(chapter)+dir+maps.length)%maps.length]);
   },
   waitForAccess(map,retry){
-    if(map.id===defaultMap||map.tag||playtest)return false;
+    if(map.id===defaultMap||playtest)return false;
     const pending=this.gate.beforePlay();
     if(!pending)return false;
     // A return from the App may have changed accounts. Only retry a click
@@ -156,14 +156,13 @@ const page={
   async choose(m){
     if(!this.inMenu()||this.view?.mapId===m.id)return;
     const previous=this.view?.mapId,first=!previous;
-    const focusMap=document.activeElement?.closest('#mapList,#arenaList');
+    const focusMap=!!document.activeElement?.closest('#mapList');
     this.loading=true;
     this.controls?.clear();
     say('');
     let replacing=false;
     try{
-      const arena=m.tag;
-      const best=arena?null:records.read(courseKey(m));
+      const best=records.read(courseKey(m));
       this.showSelection(m,best);
       await showLoading(settings.motion);
       const scene=prepareCourse(m.id).then(()=>prepareScene(m.id,cache,first,progress,settings.quality<0)).then(data=>{
@@ -172,7 +171,7 @@ const page={
       });
       // All work must settle before a failed switch can hand control back.
       // Otherwise a late response could mutate the next selection.
-      const graphics=[scene,loadMaterials(m.id),first?loadRunners():null,arena?import('./tag-game.js'):null];
+      const graphics=[scene,loadMaterials(m.id),first?loadRunners():null];
       prepareAudio(m.id);
       const pending=Promise.allSettled(graphics);
       if(first&&!settings.muted&&(settings.volume||settings.music)){
@@ -182,7 +181,7 @@ const page={
       const jobs=await pending;
       const problem=jobs.find(job=>job.status==='rejected');
       if(problem)throw problem.reason;
-      const [data,materials,models,mode]=jobs.map(job=>job.value);
+      const [data,materials,models]=jobs.map(job=>job.value);
       progress('正在准备画面',.82);
       await new Promise(requestAnimationFrame);
       replacing=true;
@@ -196,12 +195,8 @@ const page={
         this.ghost.pivot.visible=false;
       }
       this.sceneData=data;
-      this.tag?.dispose();
-      this.tag=null;
       this.view.buildWorld(data,materials);
-      if(m.roofCat&&progressStorage.read(catKey(m.id))===true)this.view.foundCats.add(m.id);
-      if(arena)this.tag=new mode.TagGame(this);
-      else this.course=m;
+      if(m.roofCat&&progressStorage.read(catKey(m.id))===true)this.player.foundCats.add(m.id);
       this.view.blend=1;
       this.best=best;
       this.sync();
@@ -215,7 +210,7 @@ const page={
       if(this.contextLost)return;
       this.loading=false;
       this.resetClock();
-      focusMap?.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      if(focusMap)$('mapList').querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       if(first){
         if(__DEV__&&query.has('qa'))import('./preview.js').then(module=>module.preview(this));
         requestAnimationFrame(t=>this.frame(t));
@@ -265,6 +260,11 @@ const page={
     if(settings.gyro!==enabled)this.set('gyro',enabled);
     updateGyroOption(status);
   },
+  mouseLockHint(show){
+    const text=canvas.requestPointerLock?'鼠标未锁定，点击画面重试，或按住左键拖动视角':'当前窗口不支持鼠标锁定，按住左键拖动视角';
+    if(show)say(text,4200);
+    else if($('notice').textContent===text)say('');
+  },
   setTouch(){
     const show=this.controls.touch&&this.mode==='run';
     this.controls.gyro.sync(this.controls.touch&&this.playable());
@@ -272,12 +272,6 @@ const page={
     this.layout.mount(this.modal==='layout'?$('layoutArea'):show&&!this.modal?$('touch'):null);
   },
   showSelection(map,best){
-    const arena=!!map.tag;
-    document.body.classList.toggle('tagMode',arena);
-    // Direct arena links keep a way back, without a public mode selector.
-    $('tagMode').hidden=!arena;
-    $('start').textContent=arena?'开始追逃':'开始游戏';
-    for(const el of [$('atlas'),$('record'),$('watchBest'),document.querySelector('[data-open=ranks]')])el.hidden=arena;
     for(const b of $('mapList').children)b.setAttribute('aria-pressed',b.dataset.map===map.id);
     updateRecord(best);
     $('watchBest').classList.toggle('available',!!best?.replay);
@@ -342,7 +336,6 @@ const page={
     $('home').inert=$('utilities').inert=this.loading||!!this.modal;
     if(home)this.showSelection(chapter,this.best);
     $('summerStatus').hidden=!chapter.pinwheels;
-    $('checkpoint').hidden=!!this.tag;
     if(home||this.replay||!plungeOpacity(this.player)){
       $('flash').classList.remove('plunge');
       $('flash').style.opacity='0';
@@ -374,14 +367,13 @@ const page={
     const wasWatching=!!this.replay;
     this.replay=this.tape=this.capture=null;
     this.mode='menu';this.modal='';this.controls.unlock();this.player.newRun();
-    this.tag?.reset();
     this.ghost.pivot.visible=false;
     this.sync();say('');
     if(wasWatching)$('watchBest').focus({preventScroll:true});
   },
   start() {
     if(this.loading||this.replay||this.waitForAccess(chapter,()=>this.start()))return;
-    const status=this.tag?'playable':this.gate.access.status(chapter.id);
+    const status=this.gate.access.status(chapter.id);
     if(status==='comingSoon')return this.open('comingSoon');
     if(status==='locked'){
       if(this.modal!=='unlock')this.open('unlock');
@@ -390,10 +382,7 @@ const page={
     const home=this.mode==='menu';
     this.mode='run';this.modal='';
     this.foley.stopTrack('cry');
-    this.meter.reset();this.player.newRun();this.record=false;
-    this.tape=this.tag?null:new Recording();
-    this.capture=this.tag?null:new ReplayRecorder();
-    this.tag?.start();
+    this.meter.reset();this.player.newRun();this.tape=new Recording();this.capture=new ReplayRecorder();this.record=false;
     this.cancelShock();
     this.view.blend=0;this.view.body.reset();
     this.foley.unlock();
@@ -401,7 +390,7 @@ const page={
     if(home&&settings.motion)$('flash').animate?.([{opacity:.9},{opacity:0}],{duration:460,easing:'ease-out'});
     this.controls.lock();
     this.resetClock();
-    if(!this.tag&&!playtest&&(window.toy||window.toyReady))this.ranks.enter(chapter.id);
+    if(!playtest&&(window.toy||window.toyReady))this.ranks.enter(chapter.id);
   },
   resetClock(){
     this.last=performance.now();this.acc=0;
@@ -417,14 +406,13 @@ const page={
     if(!this.modal && this.mode!=='menu')this.open('pause');
   },
   returnToCheckpoint(){
-    if(this.tag)return;
     if(this.modal==='pause')return this.resume(true);
     if(this.playable())this.player.returnToCheckpoint();
   },
   resume(toCheckpoint=false){
     if(this.mode==='menu'||this.player.complete)return;
     if(this.waitForAccess(chapter,()=>this.resume(toCheckpoint)))return;
-    if(!this.tag&&this.gate.access.status(chapter.id)!=='playable')return this.open('unlock');
+    if(this.gate.access.status(chapter.id)!=='playable')return this.open('unlock');
     this.modal='';this.controls.clear();
     if(toCheckpoint)this.player.returnToCheckpoint();
     this.foley.unlock();this.sync();
@@ -461,7 +449,7 @@ const page={
       document.querySelector(result?'[data-do=ranks]':'[data-open=ranks]')?.focus({preventScroll:true});
       return;
     }
-    if(this.modal==='result'||this.modal==='tagResult'){this.menu();return}
+    if(this.modal==='result'){this.menu();return}
     if(this.modal==='pause'){this.resume();return}
     if(!this.modal){this.pause();return}
     this.modal=this.mode==='menu'?'':'pause';
@@ -470,9 +458,15 @@ const page={
   event(name,n){
     const p=this.player;
     // Only the live runner emits this contact here, even when audio is muted.
-    if(name==='catMeow'&&chapter.roofCat&&!this.view.foundCats.has(chapter.id)){
-      this.view.foundCats.add(chapter.id);
+    if(name==='catMeow'&&chapter.roofCat){
       progressStorage.save(catKey(chapter.id),true);
+      if(p.unranked){
+        this.tape=this.capture=null;
+        this.controls.clear();
+        this.view.body.reset();
+        this.cancelShock();
+        say('');
+      }
     }
     this.capture?.event(name,n);
     this.meter.event(name,p);
@@ -487,6 +481,12 @@ const page={
     // A second tab may have improved or deleted the best during this run.
     const key=courseKey();
     this.best=records.read(key);
+    // Show the elapsed time, but leave both the local and Toy records intact.
+    if(p.unranked){
+      this.needsDraw=true;
+      this.open('result');
+      return;
+    }
     const first=this.gate.access.firstFinish(!this.best&&!maps.some(map=>records.read(courseKey(map))));
     this.record=!this.best||p.time<this.best.time;
     if(this.record||(!this.best.replay&&p.time===this.best.time)){
@@ -541,9 +541,7 @@ const page={
       this.acc+=dt;
       while(this.acc>=DT&&!this.modal){
         const phase=p.climbPhase;
-        const input=this.controls.read();
-        if(this.tag)this.tag.tick(input);
-        else p.tick(input);
+        p.tick(this.controls.read());
         if(this.view.skin==='pilot'){
           this.meter.tickChain(p);
           if(this.view.speedLens.tickPilot(p))this.foley.boom();
@@ -552,29 +550,19 @@ const page={
             this.foley.climbStep(Math.floor(2*p.climbPhase),p.time);
         }
         this.acc-=DT;
-        if(this.tag){
-          if(this.tag.round.phase==='over'){
-            this.needsDraw=true;
-            this.open('tagResult');
-            break;
-          }
-          continue;
-        }
-        this.tape.tick(p);
-        this.capture.tick(p,settings);
+        this.tape?.tick(p);
+        this.capture?.tick(p,settings);
         // finish is emitted inside tick. Commit only after the terminal pose.
         if(p.complete){this.finish();break}
       }
-      if(!this.tag)this.ghost.render(this.best,p,settings.ghost);
+      this.ghost.render(this.best,p,settings.ghost&&!p.unranked);
     }
-    const subject=this.tag?.subject??p;
-    this.mix(subject,dt,!home&&!this.modal);
+    this.mix(p,dt,!home&&!this.modal);
     if(!document.hidden){
       if(!this.modal||this.needsDraw||home||(chapter.pinwheels||chapter.finale)&&p.complete){
-        if(!home)this.tag?.draw();
-        this.view.draw(subject,dt,home,settings);this.needsDraw=false;
+        this.view.draw(p,dt,home,settings);this.needsDraw=false;
       }
-      if(!home&&!this.modal)hud(this,subject,dt);
+      if(!home&&!this.modal)hud(this,p,dt);
     }
     requestAnimationFrame(t=>this.frame(t));
   },
@@ -596,10 +584,14 @@ const page={
       document.querySelector('[data-open=ranks]').textContent='本机成绩';
     }else this.gate=new ChapterGate(this);
     updateAudio(settings);
-    screenButton();
+    screenButton(display);
   },
   boot(models,noise) {
     this.view=new View(canvas,models,noise,settings.quality);
+    watchNewYear(active=>{
+      this.view.newYear(active);
+      this.needsDraw=true;
+    });
     this.equip();
     this.player=new Runner((e,n)=>this.event(e,n));
     this.player.setClimbAngles(settings);
@@ -608,7 +600,6 @@ const page={
     bindReplayControls(this);
     $('watchBest').onclick=()=>this.watchBest();
     $('start').onclick=()=>this.start();
-    $('tagMode').onclick=()=>this.choose(this.course);
     $('audioBtn').onclick=()=>this.mute();
     $('pauseBtn').onclick=()=>this.pause();
     $('checkpoint').onclick=()=>this.returnToCheckpoint();

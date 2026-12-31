@@ -77,7 +77,7 @@ function touchSettings(s,supported){
     ${supported?toggle('haptics',s.haptics):''}
   </div>`;
 }
-const touchGuide=({touchMoveMode,touchWallMode,gyro},keys)=>`<dl class="guide touchGuide">
+const touchGuide=({touchMoveMode,touchWallMode,gyro})=>`<dl class="guide touchGuide">
   ${touchMoveMode==='dpad'?`<dt>按住方向键</dt><dd>移动</dd>
   <dt>按住前后键再横滑</dt><dd>斜向移动</dd>`:
   `<dt>${touchMoveMode==='floating'?'左侧拖动':'推动摇杆'}</dt><dd>移动</dd>`}
@@ -93,7 +93,7 @@ const touchGuide=({touchMoveMode,touchWallMode,gyro},keys)=>`<dl class="guide to
   <dt>重开</dt><dd>从关卡起点重新开始</dd>
 </dl><p class="note">可以在游戏设置里开启自动奔跑或左手跳跃键。</p>
 <div class="touchOptions"><button data-do="layout">自定义触屏按键<span>位置 · 大小 · 透明度</span></button></div>
-<details class="externalKeys"><summary>外接键盘</summary>${keys}</details>`;
+<details class="externalKeys"><summary>外接键盘</summary>${keyEditor}</details>`;
 export function updateShortcuts(bindings){
   for(const id of ['checkpoint','restart']){
     const el=$(id),code=bindings[id],label=keyLabel(code);
@@ -145,7 +145,7 @@ export function displayModal(page,type){
       range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+
-      `<div class="scoreCredit">${page.tag?chapter.theme+'　·　留意身边的脚步声':score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
+      `<div class="scoreCredit">${score[chapter.id]?score[chapter.id].title+'　·　HoliznaCC0':'松柏公墓　·　只有雨声与脚步'}</div>`+
       toggle('crosshair',s.crosshair)+
       `<label class="setting"><span>准星颜色</span><input type="color" name="crosshairColor" value="${s.crosshairColor}"></label>`+
       ['speedometer','speedBlur','limbs','ghost','invert'].map(k=>toggle(k,s[k])).join('')+
@@ -153,9 +153,7 @@ export function displayModal(page,type){
   } else if(type==='layout'){
     title='按键布局';content=layoutEditor;
   } else if(type==='help'){
-    const keys=keyEditor(!!page.tag);
-    title='操作按键';content=page.controls.touch?touchGuide(s,keys):keys;
-    if(page.tag)content=page.tag.help()+content;
+    title='操作按键';content=page.controls.touch?touchGuide(s):keyEditor;
   } else if(type==='pause'){
     const shortcut=id=>page.controls.touch?'':keyLabel(page.bindings[id]);
     title='已暂停';
@@ -164,11 +162,8 @@ export function displayModal(page,type){
       title=(name?name+'　':'')+(p.cp+1)+' / '+chapter.stages.length;
     }
     content=primary('resume','继续')
-      +(page.tag?page.tag.help(true):line('checkpoint','回到检查点',shortcut('checkpoint')))
+      +line('checkpoint','回到检查点',shortcut('checkpoint'))
       +line('restart','重新开始',shortcut('restart'))+line('help','操作按键','')+line('options','游戏设置','')+minor('menu','返回主菜单');
-  } else if(type==='tagResult'){
-    title=page.tag.round.winner==='human'?'人类获胜':'鬼阵营获胜';
-    content=page.tag.result()+primary('restart','再来一局')+minor('menu','返回主菜单');
   } else if(type==='ranks'){
     title='排行榜';
   } else if(type==='characters'){
@@ -183,8 +178,9 @@ export function displayModal(page,type){
   } else if(type==='result'){
     title=chapter.finale?chapter.theme:chapter.pinwheels?'夏日圆满':'穿越完成';
     const sub=page.record?'新的个人最佳':page.best?'个人最佳　'+timeText(page.best.time):'暂无个人最佳';
+    const rankNote=p.unranked?'<small>成绩不参与排名</small>':'';
     content=`<div class="resultStats"><div class="note win">${sub}</div><div class="resultTime">${timeText(p.time)}</div>`+
-      '<div class="resultRanks" aria-live="polite"></div>'+
+      `<div class="resultRanks" aria-live="polite">${rankNote}</div>`+
       [['实际水平路程',Math.round(p.travelled)+' m'],['最高地速',cmPerSecond(p.peak)+' cm/s'],chapter.pinwheels?['风车',p.cp+' / '+chapter.pinwheels.length]:['掉落次数',p.falls+' 次']].map(([k,v])=>`<div class="stat">${k}<b>${v}</b></div>`).join('')+
       `</div><div class="resultActions"><div class="resultLinks">${line('ranks','排行榜','')}${page.best?.replay?line('watch','回看个人最佳',''):''}</div>`+
       primary('restart','再跑一次')+(chapter.finale?'':minor('next','下一关'))+minor('menu','返回主菜单')+'</div>';
@@ -207,7 +203,7 @@ export function displayModal(page,type){
     return;
   }
   if(type==='ranks')page.refreshRanks=showRanks($('content'),page,chapter.id);
-  if(type==='result')page.refreshRanks=showResultRanks(root.querySelector('.resultRanks'),page.ranks,chapter.id);
+  if(type==='result'&&!p.unranked)page.refreshRanks=showResultRanks(root.querySelector('.resultRanks'),page.ranks,chapter.id);
   if(type==='options'){
     updateSkinOption(page);
     if(page.controls.touch)updateGyroOption(page.controls.gyro.status);
@@ -252,24 +248,28 @@ export function updateAudio(s){
   btn.setAttribute('aria-label',btn.title);
   btn.textContent=off?'开启声音':'静音';
 }
-export function screenButton(){
+export function screenButton(display){
   const btn=$('screenBtn'), doc=document;
-  if(!doc.documentElement.requestFullscreen&&!doc.documentElement.webkitRequestFullscreen){btn.hidden=true;return}
+  const el=doc.documentElement;
+  const enter=el.requestFullscreen||el.webkitRequestFullscreen;
   const sync=()=>{
-    const full=!!(doc.fullscreenElement||doc.webkitFullscreenElement);
+    const native=display.toyFullscreen;
+    if(native)btn.hidden=false;
+    else if(!enter)btn.hidden=true;
+    const full=native?.active||doc.fullscreenElement||doc.webkitFullscreenElement;
     btn.title=full?'退出全屏':'全屏';btn.setAttribute('aria-label',btn.title);
     btn.textContent=btn.title;
   };
+  display.syncFullscreen=sync;
+  sync();
   document.addEventListener('fullscreenchange',sync);
   document.addEventListener('webkitfullscreenchange',sync);
   btn.onclick=async()=>{
     try{
       if(doc.fullscreenElement||doc.webkitFullscreenElement){
         await (doc.exitFullscreen||doc.webkitExitFullscreen).call(doc);
-      }else{
-        const el=doc.documentElement;
-        await (el.requestFullscreen||el.webkitRequestFullscreen).call(el);
-      }
+      }else if(display.toyFullscreen)await display.toyFullscreen.toggle();
+      else await enter.call(el);
     }catch{say('当前窗口不支持全屏')}
     sync();
   };
@@ -289,6 +289,12 @@ export function plungeOpacity(p){
 }
 
 export function hud(page,p=page.player,dt=0){
+  const hint=$('catJumpHint'),hideHint=!p.fromCatPier||!p.ground||p.respawning>0;
+  if(hint.hidden!==hideHint)hint.hidden=hideHint;
+  if(!hideHint){
+    const key=$('catJumpKey'),label=page.controls.touch?'跳跃':keyLabel(page.bindings.jump);
+    if(key.textContent!==label)key.textContent=label;
+  }
   const crosshair=$('crosshair');
   const mark=p.respawning?'':p.wall?(p.wall.side<0?'wall-left':'wall-right'):
     p.action==='run'||p.action==='max'||p.action==='slide'?'on-ground':'';

@@ -87,10 +87,5 @@ void main(){
     c=strandRed(c,band.xy*visibility);
     alpha+=(1.-alpha)*sat(band.x+.38*band.y)*visibility;
   #endif
-  #ifdef TAG
-    // Match the tiled decks at the short draw distance. A basin may
-    // continue through several fogged-out rooms behind the visible one.
-    if(lite)c=nearFade(c,-v,length(cameraPosition-P));
-  #endif
   gl_FragColor=vec4(c,alpha);
 }

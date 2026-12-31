@@ -125,6 +125,9 @@ export function validateFinish(bytes,map,options){
       // Coordinates are rounded to millimetres in the recording.
       check(i===last&&inStageGoal(map,frames[i+col.x]/scale.x,
         frames[i+col.y]/scale.y,frames[i+col.z]/scale.z,.001));
+    }else if(map.stages&&next>cp+1&&next<map.stages.length){
+      // A shortcut records one split at the landing, with no intermediate frames.
+      check(frames[i+col.events]&(1<<sounds.indexOf('split')));
     }else check(next===cp||next===cp+1);
     cp=next;
     check(!!(frames[i+col.events]&finish)===(i===last));

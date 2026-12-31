@@ -2,18 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {installToyDisplay} from '../src/toy-display.js';
 import {bindViewport,viewport} from '../src/viewport.js';
+import {screenButton} from '../src/interface.js';
 
 const enter={orientation:'landscape',immersive:true};
 const leave={orientation:'portrait',immersive:false};
 const portrait={deviceType:'phone',...leave,safeArea:{top:57,right:0,bottom:34,left:0}};
 const horizontal={...portrait,...enter,safeArea:{top:24,right:44,bottom:16,left:0}};
+const desktop={...horizontal,deviceType:'desktop',immersive:false};
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
 function browser(t,{initial=portrait,app=false,touch=true,hidden=false}={}){
   t.mock.timers.enable({apis:['setTimeout','Date']});
-  const full={hidden:false},button={hidden:true},modes=[],vars={},sizes=[];
+  const full={hidden:false,setAttribute(){}},button={hidden:true},modes=[],vars={},sizes=[];
   const style={setProperty(k,v){vars[k]=v},removeProperty(k){delete vars[k]}};
-  const css={normalStyle:{textContent:'body{width:100vw}'},sidewaysStyle:{}};
+  const css={normalStyle:{textContent:'body{width:100vw}'},sidewaysStyle:{},screenBtn:full};
   const document=Object.assign(new EventTarget(),{
     hidden,documentElement:{style},body:{classList:{toggle(){}}},getElementById:id=>css[id]
   });
@@ -40,6 +42,7 @@ function browser(t,{initial=portrait,app=false,touch=true,hidden=false}={}){
     for(const k of ['window','document','innerWidth','innerHeight'])delete globalThis[k];
   });
   return {window,button,full,vars,sizes,modes,
+    bindFull(){screenButton(screen)},
     install(){off=installToyDisplay(window,screen,full);return off},
     attach(){screen.attach({touch,clear(){clears++}},()=>sizes.push([viewport.width,viewport.height]))},
     notify(state){notify(state)},
@@ -164,9 +167,94 @@ test('a hidden App waits for the foreground and discards delayed requests on pag
   assert.equal(b.closed,1);
 });
 
-for(const env of ['desktop','mobile-web','standalone']){
+test('desktop requests immersion once, keeps orientation and waits for confirmation before switching the button',async t=>{
+  const b=browser(t,{initial:desktop,touch:false});
+  Object.assign(globalThis,{innerWidth:1280,innerHeight:720});
+  b.install();b.attach();b.bindFull();
+  assert.deepEqual(b.modes,[{immersive:true,subscribed:true}]);
+  await b.tick(300);
+  assert.ok(b.button.hidden&&b.full.hidden);
+  b.notify({...desktop,immersive:true});
+  assert.equal(b.full.hidden,false);
+  assert.equal(b.full.textContent,'退出全屏');
+  await b.full.onclick();
+  assert.equal(b.full.textContent,'退出全屏');
+  b.notify(desktop);
+  assert.equal(b.full.textContent,'全屏');
+  b.hide(true);b.hide(false);
+  window.dispatchEvent(new Event('focus'));
+  b.notify(desktop);
+  await b.tick(1000);
+  assert.deepEqual(b.modes,[{immersive:true,subscribed:true},{immersive:false,subscribed:true}]);
+  await b.full.onclick();
+  assert.deepEqual(b.modes[2],{immersive:true,subscribed:true});
+  assert.equal(viewport.sideways,false);
+});
+
+test('an already immersive desktop needs no startup request, even on a touch screen',async t=>{
+  const b=browser(t,{initial:{...desktop,immersive:true}});
+  b.install();b.attach();b.bindFull();
+  assert.equal(viewport.sideways,false);
+  assert.equal(b.full.textContent,'退出全屏');
+  assert.deepEqual(b.modes,[]);
+});
+
+test('snapshot-only desktop confirms each change with one delayed read and never polls',async t=>{
+  const b=browser(t,{initial:null,touch:false});
+  delete b.window.toy.onContainerChange;
+  let reads=0;
+  b.window.toy.getContainerState=async()=>{
+    reads++;
+    return {...desktop,immersive:b.modes.at(-1)?.immersive??false};
+  };
+  b.install();b.attach();b.bindFull();
+  await flush();
+  assert.equal(reads,1);
+  assert.equal(b.full.hidden,true);
+  await b.tick(250);
+  assert.equal(b.full.textContent,'退出全屏');
+  await b.full.onclick();
+  await b.tick(250);
+  assert.equal(b.full.textContent,'全屏');
+  await b.tick(10000);
+  assert.equal(reads,3);
+  assert.equal(b.modes.length,2);
+});
+
+test('unsupported desktop bridge leaves the browser fullscreen gesture available',async t=>{
+  const b=browser(t,{initial:desktop,touch:false});
+  let calls=0,full=0;
+  b.window.toy.setContainerMode=async()=>{calls++;throw {type:'unsupported'}};
+  document.documentElement.requestFullscreen=()=>{full++;document.fullscreenElement=document.documentElement};
+  document.exitFullscreen=()=>{document.fullscreenElement=null};
+  b.install();b.attach();b.bindFull();
+  b.notify(desktop);
+  await b.tick(1000);
+  assert.equal(calls,1);
+  assert.equal(full,0);
+  assert.equal(b.full.hidden,false);
+  await b.full.onclick();
+  assert.equal(full,1);
+  assert.equal(b.full.textContent,'退出全屏');
+  await b.full.onclick();
+  assert.equal(b.full.textContent,'全屏');
+});
+
+for(const supported of [true,false]){
+  test('desktop without a snapshot checks SDK support before requesting immersion: '+supported,async t=>{
+    const b=browser(t,{initial:null,touch:false});
+    const probes=[];
+    b.window.toy.isSupport=async name=>{probes.push(name);return supported};
+    b.install();b.attach();
+    await flush();
+    assert.deepEqual(probes,['setContainerMode']);
+    assert.deepEqual(b.modes,supported?[{immersive:true,subscribed:true}]:[]);
+  });
+}
+
+for(const env of ['mobile-web','standalone']){
   test(env+' retains its original screen controls',async t=>{
-    const b=browser(t,{initial:{...portrait,deviceType:'desktop'},touch:env!=='desktop'});
+    const b=browser(t);
     if(env==='standalone')delete b.window.toy;
     if(env==='mobile-web'){
       const unsupported=()=>{throw {type:'unsupported'}};
@@ -175,9 +263,9 @@ for(const env of ['desktop','mobile-web','standalone']){
     b.install();b.attach();
     await b.tick(1000);
     assert.equal(b.full.hidden,false);
-    assert.equal(b.button.hidden,env==='desktop');
+    assert.equal(b.button.hidden,false);
     assert.equal(viewport.sideways,false);
-    if(env!=='desktop'){b.button.onclick();assert.equal(viewport.sideways,true)}
+    b.button.onclick();assert.equal(viewport.sideways,true);
     assert.deepEqual(b.modes,[]);
   });
 }

@@ -68,7 +68,7 @@ if(typeof __STRAND_CRY__!=='undefined'&&__STRAND_CRY__){
   try{voice.cry=require('../assets/strand-cry.wav')}catch{}
 }
 const catSounds={catMeow,catPop};
-const effects={strand:{splash,...catSounds,...voice},nap:catSounds,monument:{monument:drizzle},dusk:{summer:cicadas},mall:{crowd},summer:{summer:cicadas,laughter,paper,snap,...catSounds}};
+const effects={strand:{splash,...catSounds,...voice},nap:catSounds,monument:{monument:drizzle},dusk:{summer:cicadas},mall:{crowd,...catSounds},summer:{summer:cicadas,laughter,paper,snap,...catSounds}};
 const songs={dreamscape,waves,piano};
 const files={};
 function prepareClip(key,src){
@@ -197,7 +197,7 @@ export class Foley {
     this.tone=this.play(key,0,1,true);
     this.lastSecond=null;
   }
-  play(key,volume,rate=1,loop=false,offset=0,position=null) {
+  play(key,volume,rate=1,loop=false,offset=0) {
     const cue=pilotClips[key];
     const buffer=this.buffers[cue?'pilot':key];
     if(!buffer || !this.ac || this.failed)return;
@@ -209,10 +209,9 @@ export class Foley {
       const wall=this.ac.createBiquadFilter();
       wall.type='lowpass';wall.frequency.value=1650;
       source.connect(wall);wall.connect(gain);
-    }else if((key==='summer'||key==='laughter'||position!==null)&&this.ac.createStereoPanner){
+    }else if((key==='summer'||key==='laughter')&&this.ac.createStereoPanner){
       const stereo=this.ac.createStereoPanner();
       source.connect(stereo);stereo.connect(gain);pan=stereo.pan;
-      if(position!==null)pan.value=position;
     }else source.connect(gain);
     gain.connect(this.out);
     if(!loop&&key!=='pass'&&key!=='crowd'&&key!=='laughter'&&key!=='pilotBoom')gain.connect(this.returnBus);

@@ -5,6 +5,7 @@ import { Body } from './body.js';
 import { Ghost } from './ghost.js';
 import {cameraMotion} from './motion.js';
 import {SpeedLens} from './speed-blur.js';
+import {Fireworks} from './fireworks.js';
 import { decodeRunner } from './character.js';
 import runnerBytes from '../assets/ch36.bin';
 import runClip from '../assets/running.bin';
@@ -191,7 +192,6 @@ export async function loadRunners(){
 
 const years=()=>import('./maps/years-view.js');
 const styles={
-  city:()=>import('./maps/city-view.js'),
   strand:()=>import('./maps/strand-view.js'),
   station:years,shift:()=>import('./maps/shift-view.js'),dusk:years,monument:()=>import('./maps/monument-view.js'),
   summer:()=>import('./maps/summer-view.js'),
@@ -243,7 +243,6 @@ function lightTexture(pixels,volume=false){
 }
 
 export class View {
-  foundCats=new Set();
   constructor(canvas,models,noise,level) {
     this.ren=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
     this.ren.autoClear=true;
@@ -315,6 +314,7 @@ export class View {
     this.roofCat=materials.roofCat?.(this.world,chapter.roofCat);
     this.data=data;
     this.mapId=chapter.id;
+    this.fireworks?.place(this.mapId,this.backdrop?.mesh);
     const defines={...materials.defines,[chapter.id.toUpperCase()]:1};
     if(chapter.style==='pool')defines.POOL=1;
     un.irradiance.value=data.light?lightTexture(data.light,true):null;
@@ -330,6 +330,7 @@ export class View {
     this.summer=materials.toys;
     for(const [key,map] of Object.entries(materials.maps))un[key].value=map;
     this.layouts=[];
+    this.launchPier=null;
     for(const layout of data.layouts){
       const group=new THREE.Group(),solids=new THREE.Scene();
       group.add(solids);
@@ -340,12 +341,13 @@ export class View {
           uniforms:un,vertexShader:surfaceVertex,fragmentShader:materials.fragment,
           defines:{...defines,GLAZING:1},transparent:true,depthWrite:false
         }):material);
+        if(raw.name==='Launch pier')this.launchPier=mesh;
         group.add(mesh);
       }
       let probe=null;
-      const atlas=layout.atlas?lightTexture(layout.atlas):null;
+      const atlas=lightTexture(layout.atlas);
       if(layout.glyphs)un.signs.value=signTexture(layout.glyphs);
-      if(!data.light||chapter.id==='mall')probe=roomProbe(layout.fixtures,chapter.id==='loop');
+      if(!data.light||chapter.id==='mall')probe=roomProbe(layout.fixtures,false);
       if(layout.water){
         this.water=meshFrom(layout.water,new THREE.ShaderMaterial({uniforms:un,defines,vertexShader:surfaceVertex,
           fragmentShader:shared+waterColor,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}));
@@ -428,8 +430,7 @@ export class View {
       if(this.un.irradiance.value){
         const signs=solids.getObjectsByProperty('name','Signage');
         for(const mesh of signs)mesh.visible=false;
-        const compact=chapter.id!=='city'&&chapter.id!=='dream';
-        this.sun=castSun(this.ren,solids,this.un,compact,this.sun);
+        this.sun=castSun(this.ren,solids,this.un,true,this.sun);
         for(const mesh of signs)mesh.visible=true;
       }
     }
@@ -449,6 +450,7 @@ export class View {
     const size=[320,512,768][this.level??1],w=Math.min(size,Math.floor(size*cam.aspect)),h=Math.floor(w/cam.aspect);
     if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
     mirror.copy(cam);
+    mirror.layers.set(0); // Skip the fireworks in all secondary passes.
     mirror.position.y=2*elevation-cam.position.y;
     const dir=cam.getWorldDirection(new THREE.Vector3());
     dir.y*=-1;
@@ -471,14 +473,33 @@ export class View {
     this.cam.aspect=w/h;
     this.cam.updateProjectionMatrix();
   }
+  newYear(active){
+    if(active===!!this.fireworks)return;
+    if(active){
+      this.fireworks=new Fireworks(this.un);
+      this.fireworks.quality(this.level);
+      if(this.mapId)this.fireworks.place(this.mapId,this.backdrop?.mesh);
+      this.cam.layers.enable(1);
+      this.scene.add(this.fireworks.mesh);
+    }else{
+      this.fireworks.dispose();
+      this.fireworks=null;
+      this.cam.layers.disable(1);
+    }
+  }
   quality(level){
     const changed=(level<0)!==(this.level<0);
     this.level=level;this.un.quality.value=level;
+    this.fireworks?.quality(level);
     if(changed&&this.world)this.setRange(this.cam.position);
     this.resize();
   }
   draw(p,dt,home,settings) {
     if(this.un.passage.value!==pass)this.showPass();
+    if(this.launchPier){
+      const shift=p.unranked?chapter.roofCat.shortcut:null;
+      this.launchPier.position.set(shift?.dx??0,0,-(shift?.dz??0));
+    }
     const {cam,un}=this,t=un.time.value+=dt;
     const amt=settings.motion;
     if(home&&this.backdrop){
@@ -568,7 +589,7 @@ export class View {
         this.reflect(plane);
       }
     }
-    this.roofCat?.update(p,cam,home,amt,this.foundCats.has(this.mapId),t);
+    this.roofCat?.update(p,cam,home,amt,p.foundCats?.has(this.mapId),t);
     if(this.water&&this.level>=0)this.reflect(chapter.waterline??(cam.position.z< -220?2.22:-.14));
     if(chapter.id==='mall'){
       // Hold the last landing's reflection plane through a jump. The

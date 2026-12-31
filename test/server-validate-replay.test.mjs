@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {crc32,deflateRawSync} from 'node:zlib';
 import {isValidScore,validateReplay} from '../server/validate-replay.mjs';
-import {chapter,selectLevel} from '../src/level.js';
+import {chapter,selectLevel,floorAt} from '../src/level.js';
 import {DT,Runner} from '../src/physics.js';
-import {courseKey,ReplayRecorder} from '../src/replay.js';
+import {courseKey,ReplayRecorder,openReplay} from '../src/replay.js';
 import {MAX_BYTES,MAX_TICKS} from '../src/replay-codec.js';
 import {recordRoute,replayMaps} from './replay-routes.mjs';
 
@@ -65,6 +65,41 @@ test('the last sample can reach the school gate or cinema from any checkpoint, i
   assert.throws(()=>shortcut('mall',6,{y:13}));
   assert.throws(()=>shortcut('mall',6,{y:20.9}));
   assert.throws(()=>shortcut('station',0));
+});
+
+test('replays preserve a skipped stage and reject missing split events or backwards progress',()=>{
+  function shortcut(id,missing=false,backwards=false){
+    selectLevel(id);
+    const rec=new ReplayRecorder(),p=new Runner((name,n)=>{
+      if(!missing||name!=='split')rec.event(name,n);
+    });
+    const sample=()=>{
+      for(let n=0;n<4;n++){p.time+=DT;rec.tick(p)}
+    };
+    p.started=true;
+    sample();
+    const landing=chapter.stages.length-1;
+    const {x,y,z}=chapter.stages[landing];
+    Object.assign(p,{x,y,z,support:floorAt(x,y,z)});
+    p.progress(x,z);
+    assert.equal(p.cp,landing);
+    sample();
+    if(backwards){p.cp--;sample();p.cp=landing;sample()}
+    const [gx,gy,gz]=chapter.gate;
+    Object.assign(p,{x:gx,y:gy,z:gz,support:floorAt(gx,gy,gz)});
+    p.time+=DT;
+    p.progress(gx,gz);
+    assert.ok(p.complete);
+    rec.tick(p);
+    const bytes=rec.finish(p);
+    validateReplay(bytes,{mapId:id,course:courseKey(),scoreTicks:Math.round(p.time/DT)});
+    const replay=openReplay(bytes,courseKey(),p.time);
+    assert.equal(replay.at(8*DT).cp,landing);
+    assert.ok(replay.at(replay.duration).complete);
+  }
+  for(const id of ['nap','mall','station','shift','dusk','monument'])shortcut(id);
+  assert.throws(()=>shortcut('nap',true),/回放数据/);
+  assert.throws(()=>shortcut('mall',false,true),/回放数据/);
 });
 
 test('mismatched approvals, damaged data and oversize uploads are rejected',()=>{

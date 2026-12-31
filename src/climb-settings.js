@@ -1,4 +1,4 @@
-import {climbAngleDefaults,maxClimbAngle} from './physics.js';
+import {climbAngleDefaults,minClimbAngle,maxClimbAngle} from './physics.js';
 
 // The point at the foot of the diagram is the player. Angles are measured
 // from the wall normal, so the full sector spans twice the slider value.
@@ -51,10 +51,10 @@ const markup=`
   ${diagram}
   <div class="climbControl">
     <button aria-label="减小 0.1 度">−</button>
-    <input id="climbRange" type="range" min="0" max="${maxClimbAngle}" step="0.1">
+    <input id="climbRange" type="range" min="${minClimbAngle}" max="${maxClimbAngle}" step="0.1">
     <button aria-label="增大 0.1 度">+</button>
   </div>
-  <div class="climbNote"><span>黄色为爬墙范围，上限 ±${maxClimbAngle}°</span><button>重置角度</button></div>`;
+  <div class="climbNote"><span>黄色为攀爬范围，±${minClimbAngle}° 至 ±${maxClimbAngle}°</span><button>重置角度</button></div>`;
 
 export function bindClimbSettings(root,page){
   root.innerHTML=markup;
@@ -73,7 +73,7 @@ export function bindClimbSettings(root,page){
     sector.setAttribute('d',climbSector(degrees));
     // Below 17° the label no longer fits between the two rays.
     sector.setAttribute('data-narrow',degrees<17);
-    less.disabled=degrees<=0;
+    less.disabled=degrees<=minClimbAngle;
     more.disabled=degrees>=maxClimbAngle;
   }
   function select(mode){

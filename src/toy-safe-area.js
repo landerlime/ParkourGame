@@ -114,7 +114,7 @@ export function installToySafeArea(host,display){
       if(error?.type!=='unsupported')cooldown(error);
     }
     // Even a synchronous initial notification must precede the mode request.
-    display?.connected(sdk);
+    display?.connected(sdk,schedule);
     if(typeof sdk.getContainerState!=='function')return;
     host.addEventListener('focus',focus);
     const watching=typeof off==='function';

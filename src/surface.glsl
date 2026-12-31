@@ -101,5 +101,5 @@ void main() {
         col*=1.18;
     }
     col=haze(col+shafts(ray,dist),P,ray,dist);
-    gl_FragColor=vec4(nearFade(printTone(col),ray,dist),1.);
+    gl_FragColor=vec4(printTone(col),1.);
 }

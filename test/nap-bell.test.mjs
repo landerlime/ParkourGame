@@ -163,7 +163,7 @@ test('球场上没有接地支柱或斜坡，跳起攀墙也够不到教室高�
   }
 });
 
-test('跳段不存档，重试保留进度，重新开始后高窗仍然畅通',()=>{
+test('跳段到教室可存档，重试保留进度，重新开始后高窗仍然畅通',()=>{
   function checkRoute(){
     assert.equal(nearby(135.5,61).some(b=>b.id==='bell-gate'),false);
     assert.equal(floorAt(168,9+sillHeight,61).id,'referee');
@@ -175,11 +175,6 @@ test('跳段不存档，重试保留进度，重新开始后高窗仍然畅通',
     for(let i=0;i<1/DT&&!p.ground;i++)p.tick({});
     assert.equal(p.support?.id,'classroom');
     checkRoute();
-    if(cp===6){
-      assert.equal(p.cp,6);
-      assert.deepEqual(crossPitch(p),['football-field']);
-      continue;
-    }
     assert.equal(p.cp,8);
     p.recover();
     for(let i=0;i<.5/DT&&p.respawning;i++)p.tick({});
@@ -390,6 +385,6 @@ test('从起点到裁判席各阶段，悬墙、红跑道、日历走廊与红�
     for(let i=0;i<2/DT&&!p.ground&&p.y>0;i++)p.tick({});
     assert.equal(p.support?.id,id,'落点 '+x+','+z+' 进度 '+cp);
     assert.equal(p.falls,0);
-    assert.equal(p.cp,cp===8&&id==='referee'?9:cp);
+    assert.equal(p.cp,id==='referee'?9:cp);
   }
 });

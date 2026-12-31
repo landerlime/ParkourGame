@@ -93,14 +93,13 @@ test('production bundle embeds all game assets and strips visual debug tools',as
   assert.equal(html.match(/<\/script>/g)?.length,2);
   for(const {theme} of maps)assert.ok(html.includes(theme));
   assert.doesNotMatch(html,/id="(?:subtitle|loadTitle)"|白潮尽头|午睡以后|蝉鸣里|单程票|午夜电梯|末班厂车|长椅那头|松柏无言/);
-  assert.ok(html.includes('选择追逃地图'));
-  for(const title of ['退潮以后','零层来信','星期八','无限回廊','云上环城'])assert.ok(html.includes(title),title);
+  for(const title of ['回水赛道','退潮以后','零层来信','星期八','无限回廊','云上环城'])assert.ok(!html.includes(title),title);
   assert.doesNotMatch(html,/RouteAtlas|CourseGuide|\/Users\/|(?:map-lines|check-motion|analyze-maps|profile-replays|wall-sections)\.mjs|换墙近景|脚本缓存版本/);
   assert.match(html,/UklGR/);
   assert.doesNotMatch(html,/跑姿预览|游戏步频|动画原速|previewFrame|\.fbx\b|\/Downloads\//i);
   for(const name of ['ch36.bin','running.bin','ch36-diffuse.webp','ch36-normal.webp',
         'strand-cat.bin','strand-cat.webp','nap-cat.bin','nap-cat.webp','summer-cat.bin','summer-cat.webp',
-        'strand-cat-meow.wav','strand-cat-pop.wav',
+        'mall-cat.bin','mall-cat.webp','strand-cat-meow.wav','strand-cat-pop.wav',
         'ch15.bin','ch15-diffuse.webp','ch15-emissive.webp','portrait-driver.webp',
         'ch24.bin','ch24-diffuse.webp','portrait-ch24.webp',
         'akai.bin','akai-diffuse.webp','portrait-akai.webp',

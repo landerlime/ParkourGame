@@ -100,19 +100,22 @@
 
 ## 四　彩蛋落点与预览
 
-前三章各自导出猫的配置，由 [catalog.js](src/maps/catalog.js) 写入该章的 `roofCat`。下表是游戏坐标，单位为米。Y 取模型脚下的可见表面，渲染时再把 Z 取反。
+前四章各自导出猫的配置，由 [catalog.js](src/maps/catalog.js) 写入该章的 `roofCat`。下表是游戏坐标，单位为米。Y 取模型脚下的可见表面，渲染时再把 Z 取反。
 
 | 地图 | X | Y | Z | 调整地形时的核对点 |
 | --- | ---: | ---: | ---: | --- |
 | [离岸](src/maps/strand.js) | 23.5 | 73.4 | 42.9 | 从西侧看东塔，选背面左角。取 `east-tower` 中 Z 上界最大的楼块，沿 X、Z 两边各向内退 0.5 米。 |
 | [午睡](src/maps/nap.js) | 243.86 | 8 | 144.42 | 落在东北草岛 `horizon-island` 上，位于红门 `horizon-door` 的东侧，避开通关门。 |
 | [蝉鸣](src/maps/summer.js) | 14.65 | 16.505 | −54.83 | 9 号楼有重名。这里的楼体从 X = 14 开始，中心 Z = −53。楼顶碰撞面高 16.28 米，屋面装饰板又高 0.225 米。猫从中间楼梯间外角略向外挪，给披风留出空间。 |
+| [百货](src/maps/mall.js) | 0 | 7.67 | 0 | 关羽猫站在起点正上方的 `soffit` 顶面。天花板底面高 7.2 米，顶板厚 0.47 米。起点地面不能触发。 |
 
 [触碰判定](src/physics.js)检查玩家身体的高度范围，再求这一物理步中移动线段到猫的最近距离，防止高速穿过时漏判。猫高 0.64 米，触发半径为角色半径加猫高的 42%。改位置后要检查屋面上下两层，避免在楼下误触发。
 
 菜单里的猫与场景模型共享网格和贴图，单独设置朝向与位置。横屏和竖屏分别使用 `preview.wide` 和 `preview.narrow`。「蝉鸣」竖屏镜头会后退以容纳整排风车，猫沿 Z 轴与镜头保持 4.4 米距离。检查时同时观察角色选择按钮、关卡列表和猫的落影。
 
-游戏构建直接使用 `assets/` 中的三对 `*-cat.bin` 和 `*-cat.webp`。仅在重新制作资源时需要原始 FBX、贴图和额外的 `sharp` 依赖。运行 `node scripts/strand-cat.mjs <模型.fbx> <关卡ID>`，关卡 ID 可选 `strand`、`nap`、`summer`。前两只读取 FBX 引用的贴图，第三只使用同目录的 `GreatOldOne_Wings_BaseColor.jpg`。转换后运行 [彩蛋回归测试](test/strand-cat.test.mjs)。
+首次发现后，猫只出现在对应地图的选关预览里。「离岸」还会把玩家传送到 `last-launch` 矮台。本局将平台中心移到距红池中心 8.6 米处，碰撞面与画面同步移动。站在平台上原地起跳即可入池。彩蛋局不计排名，重开后平台恢复原位。其余三关收集猫时保持原路线和计分规则。
+
+游戏构建直接使用 `assets/` 中的四对 `*-cat.bin` 和 `*-cat.webp`。仅在重新制作资源时需要原始 FBX、贴图和额外的 `sharp` 依赖。运行 `node scripts/strand-cat.mjs <模型.fbx> <关卡ID>`，关卡 ID 可选 `strand`、`nap`、`summer`、`mall`。前两只读取 FBX 引用的贴图，第三只使用同目录的 `GreatOldOne_Wings_BaseColor.jpg`。关羽猫使用 `Guanyu.fbx` 同目录的 `GuanyuUV.jpg`，脚本将模型单位从厘米换算为米。转换后运行[彩蛋回归测试](test/strand-cat.test.mjs)。
 
 ## 五　复查
 

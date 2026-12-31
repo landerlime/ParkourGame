@@ -9,6 +9,10 @@ import {defaultBindings} from './key-bindings.js';
 const $=id=>document.getElementById(id);
 const coarse=()=>matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches;
 const pads=['jump','slide','leftJump'];
+function capturePointer(element,id){
+  // Document-level listeners still work inside WebViews without capture.
+  try{element.setPointerCapture?.(id)}catch{}
+}
 const withinMouseLimit=e=>Math.abs(e.movementX)<700&&Math.abs(e.movementY)<700;
 function validLockedMove(e){
   if(withinMouseLimit(e))return true;
@@ -40,9 +44,24 @@ export class Controls {
     this.clear();
     document.addEventListener('keydown',e=>this.down(e));
     document.addEventListener('keyup',e=>this.keys.delete(e.code));
+    // A desktop WebView may advertise a coarse pointer. Use the actual
+    // mouse press before the start/resume click tries to lock the canvas.
+    document.addEventListener('pointerdown',e=>{
+      if(this.touch&&e.pointerType==='mouse'&&e.button===0&&
+         (e.target===this.canvas||!this.page.playable())&&this.aimId===null&&this.moveId===null){
+        this.touch=false;
+        this.page.setTouch();
+      }
+    },true);
     document.addEventListener('pointerlockchange',()=>{
       const held=document.pointerLockElement===this.canvas;
-      if(!held && this.held && this.page.playable())this.page.pause();
+      if(held){
+        if(!this.page.playable()){document.exitPointerLock?.();return}
+        this.endLockAttempt();
+        this.aimId=null;
+        if(this.lockHinted)this.page.mouseLockHint(false);
+        this.lockHinted=false;
+      }else if(this.held&&this.page.playable())this.page.pause();
       this.held=held;
     });
     document.addEventListener('pointerlockerror',()=>this.fallback());
@@ -56,22 +75,13 @@ export class Controls {
       $(id).addEventListener('pointerdown',e=>{
         if(!this.page.playable())return;
         e.preventDefault();e.stopPropagation();
-        $(id).setPointerCapture(e.pointerId);
+        capturePointer($(id),e.pointerId);
         this.pressPad(id,e);
       });
       $(id).addEventListener('contextmenu',e=>e.preventDefault());
     }
     window.addEventListener('blur',()=>this.sleep());
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.sleep()});
-  }
-  pressSkill(e){
-    if(!this.page.tag||!this.page.playable())return;
-    e.preventDefault();
-    this.skill=true;
-    if(e.pointerType==='touch'&&this.aimId===null){
-      e.currentTarget.setPointerCapture(e.pointerId);
-      this.beginAim(e,viewport.point(e),true);
-    }
   }
   pressPad(id,e){
     const action=id==='leftJump'?'jump':id;
@@ -83,7 +93,7 @@ export class Controls {
     $(id).classList.add('down');
     if(e.pointerType!=='touch'||id==='leftJump')return;
     const point=viewport.point(e);
-    if(this.aimId===null)this.beginAim(e,point,true);
+    this.trackAimTouch(e,point,true);
     if(id==='slide'){
       const r=$('jump').getBoundingClientRect();
       const target=viewport.point({clientX:r.left+r.width/2,clientY:r.top+r.height/2});
@@ -156,7 +166,7 @@ export class Controls {
       return;
     }
     if(this.page.inMenu() && (k==='Enter'||k==='Space') &&
-       (!e.target.closest('button,input,select')||e.target.closest('#mapList button[aria-pressed=true],#arenaList button[aria-pressed=true]'))){
+       (!e.target.closest('button,input,select')||e.target.closest('#mapList button[aria-pressed=true]'))){
       e.preventDefault();
       if(!e.repeat)this.page.start();
       return;
@@ -167,7 +177,7 @@ export class Controls {
       if(!e.repeat)this.page.returnToCheckpoint();
       return;
     }
-    if(k===b.restart&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result'||this.page.modal==='tagResult')){
+    if(k===b.restart&&(this.page.playable()||this.page.modal==='pause'||this.page.modal==='result')){
       e.preventDefault();
       if(!e.repeat)this.page.start();
       return;
@@ -185,7 +195,6 @@ export class Controls {
     if(e.repeat)return;
     if(k===b.pause){this.page.pause();return}
     if(k===b.mute){this.page.mute();return}
-    if(k===b.skill&&this.page.tag)this.skill=true;
     if(k===b.jump&&!this.pressed('jump')){this.jump=true;this.touchJump=false}
     if(k===b.slide&&!this.pressed('slide'))this.slide=true;
     this.keys.add(k);
@@ -193,27 +202,41 @@ export class Controls {
   lock() {
     this.canvas.focus({preventScroll:true});
     if(this.touch || document.pointerLockElement===this.canvas)return;
+    this.endLockAttempt();
     if(!this.canvas.requestPointerLock){this.fallback();return}
+    // Some embedded clients silently ignore the request. Never retry
+    // from a timer: a new lock needs a fresh user gesture.
+    const attempt=this.lockTimer=setTimeout(()=>this.fallback(),1500);
     try {
       const req=this.canvas.requestPointerLock();
-      req?.catch(()=>this.fallback());
+      req?.catch(()=>{if(this.lockTimer===attempt)this.fallback()});
     }catch{this.fallback()}
   }
+  endLockAttempt(){
+    clearTimeout(this.lockTimer);
+    this.lockTimer=null;
+  }
   unlock(){
+    this.endLockAttempt();
+    this.lockHinted=false;
     this.held=false;
     if(document.pointerLockElement===this.canvas)document.exitPointerLock?.();
     this.clear();
   }
   fallback(){
-    if(this.page.playable()&&!this.touch)this.dragOnly=true;
+    this.endLockAttempt();
+    if(this.lockHinted||this.touch||!this.page.playable()||document.pointerLockElement===this.canvas)return;
+    this.lockHinted=true;
+    this.page.mouseLockHint(true);
   }
   clear(){
     this.gyro.reset();
     this.keys.clear();
     for(const id of pads){this.pointers[id].clear();$(id).classList.remove('down')}
-    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=this.skill=false;
+    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=false;
     this.swipe=null;
     this.aimId=this.moveId=null;
+    this.aimTouches?.clear();
     this.strafe=this.forward=0;
     this.stick.clear();
     this.renderLock();
@@ -271,6 +294,24 @@ export class Controls {
     this.aimId=e.pointerId;this.px=x;this.py=y;
     if(e.pointerType==='touch')this.touchLook.begin(e.timeStamp,fromButton);
   }
+  trackAimTouch(e,point,button=false){
+    this.aimTouches??=new Map();
+    this.aimTouches.set(e.pointerId,{point,button});
+    this.pickAimTouch(e.timeStamp);
+  }
+  pickAimTouch(time){
+    // Prefer the first dedicated swipe. Jump and slide can aim on their
+    // own, but must not block a swipe that starts while a button is held.
+    let next=null;
+    for(const [id,touch] of this.aimTouches){
+      if(next===null||!touch.button)next=id;
+      if(!touch.button)break;
+    }
+    if(next===this.aimId)return;
+    if(next===null){this.aimId=null;return}
+    const {point,button}=this.aimTouches.get(next);
+    this.beginAim({pointerId:next,pointerType:'touch',timeStamp:time},point,button);
+  }
   point(e) {
     if(!this.page.playable())return;
     const finger=e.pointerType==='touch';
@@ -279,13 +320,11 @@ export class Controls {
     if(finger&&!this.touch){this.touch=true;this.page.setTouch()}
     if(!finger){
       if(e.button===2){this.focus=true;return}
-      if(document.pointerLockElement===this.canvas){
-        if(e.button===0&&this.page.tag)this.skill=true;
-        return;
-      }
-      if(!this.dragOnly)this.lock();
+      if(document.pointerLockElement===this.canvas)return;
+      if(e.pointerType==='mouse'&&e.button===0)this.lock();
+      if(document.pointerLockElement===this.canvas)return;
     }
-    this.canvas.setPointerCapture(e.pointerId);
+    capturePointer(this.canvas,e.pointerId);
     const point=viewport.point(e);
     const onStick=e.currentTarget===$('stick');
     const floating=this.page.settings.touchMoveMode==='floating';
@@ -293,7 +332,8 @@ export class Controls {
     if(finger&&(onStick||floating&&point.x<viewport.width*.46)&&this.moveId===null){
       this.moveId=e.pointerId;
       this.moveStick(point.x,point.y,true);
-    }else if(this.aimId===null)this.beginAim(e,point);
+    }else if(finger)this.trackAimTouch(e,point);
+    else if(this.aimId===null)this.beginAim(e,point);
   }
   look(dx,dy){
     const p=this.page.player,s=this.page.settings;
@@ -317,12 +357,17 @@ export class Controls {
       if(validLockedMove(e))this.look(e.movementX,e.movementY);
       return;
     }
-    if(e.pointerId===this.swipe?.id&&this.slideToJump(e,viewport.point(e)))return;
+    const point=viewport.point(e);
+    const touch=this.aimTouches?.get(e.pointerId);
+    // Track inactive fingers too. A handoff must never replay the distance
+    // travelled by another finger, including a slide-to-jump sweep.
+    if(touch)touch.point=point;
+    if(e.pointerId===this.swipe?.id&&this.slideToJump(e,point))return;
     if(e.pointerId===this.moveId){
-      const {x,y}=viewport.point(e);
-      this.moveStick(x,y,false);
+      this.moveStick(point.x,point.y,false);
     }else if(e.pointerId===this.aimId){
-      const {x,y}=viewport.point(e);
+      if(e.pointerType==='mouse'&&e.buttons===0){this.aimId=null;return}
+      const {x,y}=point;
       if(e.pointerType==='touch')this.touchLook.move(x-this.px,y-this.py,e.timeStamp,viewport.width,this.page.player,this.page.settings);
       else this.look(x-this.px,y-this.py);
       this.px=x;this.py=y;
@@ -338,7 +383,8 @@ export class Controls {
       if(e.type==='pointerup')this.stick.end();else this.stick.clear();
       this.moveId=null;this.resetStick();this.renderLock();
     }
-    if(this.aimId===e.pointerId)this.aimId=null;
+    if(this.aimTouches?.delete(e.pointerId))this.pickAimTouch(e.timeStamp);
+    else if(this.aimId===e.pointerId)this.aimId=null;
     for(const id of pads)this.releasePad(id,e.pointerId);
   }
   read(){
@@ -372,7 +418,6 @@ export class Controls {
       crouch};
     // A quick tap can end before read(), even on a device with a keyboard.
     if(data.jump&&this.touchJump)data.touchJump=true;
-    if(this.page.tag){data.skill=!!this.skill;this.skill=false}
     if(smartWall)data.wallRun=this.stick.wallRun;
     this.slide=false;
     this.jump=this.touchJump=this.slideJump=slideFirst;

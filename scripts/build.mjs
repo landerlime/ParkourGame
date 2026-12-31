@@ -9,7 +9,7 @@ import path from 'node:path';
 const here=fileURLToPath(import.meta.url);
 const options=(dev,web)=>({
   bundle:true,write:false,target:'es2020',minify:!dev,legalComments:'none',charset:'utf8',
-  loader:{'.css':'text','.glsl':'text','.wav':web?'file':'binary','.mp3':web?'file':'binary',
+  loader:{'.glsl':'text','.wav':web?'file':'binary','.mp3':web?'file':'binary',
     '.bin':web?'file':'binary','.webp':web?'file':'dataurl','.woff2':'dataurl'},
   define:{__STRAND_CRY__:JSON.stringify(existsSync('assets/strand-cry.wav')),__DEV__:JSON.stringify(dev),__WEB__:JSON.stringify(web)}
 });
@@ -24,7 +24,9 @@ async function page(web=false){
   const font=web?'media/relay-display-'+createHash('sha256').update(digits).digest('hex').slice(0,8).toUpperCase()+'.woff2':null;
   const style=css.replace('../assets/relay-display.woff2',font?'./'+font:'data:font/woff2;base64,'+digits.toString('base64'));
   const {code}=await transform(style,{loader:'css',minifyWhitespace:true,charset:'utf8'});
-  const html=template.replace(/^[ \t]+(?=<)/gm,'').replace('/*STYLE*/',()=>code);
+  // Keep the Web entry below 64 KB. Compact only the page template, before
+  // any scripts, styles or embedded assets are inserted.
+  const html=template.replace(/<!--[\s\S]*?-->/g,'').replace(/>\s+</g,'><').replace('/*STYLE*/',()=>code);
   return {html,license,font,digits};
 }
 
@@ -117,9 +119,11 @@ if(process.argv[1]&&here===path.resolve(process.argv[1])){
   await mkdir('dist/web/media',{recursive:true});
   await Promise.all(Object.entries(web).map(([name,bytes])=>writeFile('dist/web/'+name,bytes)));
   await writeFile('dist/index.html',offline);
-  await writeFile('RunYourWay-Toy.zip',zip);
-  await writeFile('RunYourWay-Web.zip',webZip);
-  console.log(`Built dist/web/ (${Object.keys(web).length} files) and RunYourWay-Web.zip (${Math.ceil(webZip.length/1024)} KiB)`);
-  console.log(`Built dist/index.html (offline), dist/toy/index.html (${Math.ceil(files['index.html'].length/1024)} KiB) and RunYourWay-Toy.zip (${Math.ceil(zip.length/1024)} KiB)`);
+  const toyPath='Builds/RunYourWay-Toy.zip',webPath='Builds/RunYourWay-Web.zip';
+  await mkdir('Builds',{recursive:true});
+  await writeFile(toyPath,zip);
+  await writeFile(webPath,webZip);
+  console.log(`Built dist/web/ (${Object.keys(web).length} files) and ${webPath} (${Math.ceil(webZip.length/1024)} KiB)`);
+  console.log(`Built dist/index.html (offline), dist/toy/index.html (${Math.ceil(files['index.html'].length/1024)} KiB) and ${toyPath} (${Math.ceil(zip.length/1024)} KiB)`);
   if(offline.includes('name="unlock-video-bvid" content=""'))console.warn('未设置视频 BV 号，当前仅验证关注，视频三连暂不可用。');
 }

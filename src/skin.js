@@ -31,9 +31,6 @@ const fragment=`
   uniform sampler2D albedo,detail,grain;
   uniform vec3 light;
   uniform float wet;
-  #ifdef TAG_RUNNER
-  uniform vec3 team;
-  #endif
   varying vec2 st;
   varying vec3 n,t,rest,eye;
   varying float signUV;
@@ -88,13 +85,6 @@ const fragment=`
     // The wrist display and visor are emissive even in deep shade.
     vec3 emit=texture2D(detail,st).rgb;
     c=sqrt(c*c+1.7*emit*emit);
-    #endif
-    #ifdef TAG_RUNNER
-    // The same suit and gait in both teams. Leave the joints and visor dark.
-    float plate=smoothstep(.17,.28,rest.y)*(1.-smoothstep(1.46,1.52,rest.y));
-    float value=dot(c,vec3(.3,.55,.15));
-    c=mix(c*.84,team*(.32+value*1.19)+c*.13,plate*.91);
-    c+=team*(.08+.52*rim);
     #endif
     gl_FragColor=vec4(c,1.);
   }`;

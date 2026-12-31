@@ -7,16 +7,16 @@ const groups=[
   ]],
   ['动作与功能',[
     ['跳跃','jump'],['下蹲 / 滑铲','slide'],['按住慢行','walk'],['回到检查点','checkpoint'],['重新开始','restart'],
-    ['暂停 / 继续','pause'],['切换静音','mute'],['鬼抓人技能','skill']
+    ['暂停 / 继续','pause'],['切换静音','mute']
   ]]
 ];
 const hint='点击键位后按下新键。已占用的按键会自动交换。';
-export const keyEditor=(tag=false)=>`
+export const keyEditor=`
   <div class="keyEditor">
     <div class="keyStatus" role="status">${hint}</div>
     <div class="keyColumns">${groups.map(([title,rows])=>`
       <section><h3>${title}</h3>
-      ${rows.filter(([,slot])=>tag||slot!=='skill').map(([label,...slots])=>`<div class="keyRow"><span>${label}</span>
+      ${rows.map(([label,...slots])=>`<div class="keyRow"><span>${label}</span>
         ${!slots.length?'<kbd>鼠标右键</kbd>':slots[0]==='pause'?'<kbd>Esc</kbd>':''}
         ${slots.map((slot,i)=>`<button data-bind="${slot}" data-label="${label}${i?'备用键':''}"></button>`).join('')}
       </div>`).join('')}
@@ -65,7 +65,7 @@ export function bindKeyEditor(root,page){
       const result=rebind(page.bindings,bind,e.code);
       if(!result){render(button,'这个键暂不可用，请换一个键或按 Esc 取消。');return}
       const {next,other}=result;
-      const swapped=other&&buttons.find(b=>b.dataset.bind===other)?.dataset.label;
+      const swapped=other?buttons.find(b=>b.dataset.bind===other).dataset.label:'';
       save(next,label+' → '+keyLabel(e.code)+(swapped?'　'+swapped+' → '+keyLabel(next[other]):'')+'　已保存');
     };
   }

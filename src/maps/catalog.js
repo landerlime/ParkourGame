@@ -1,6 +1,3 @@
-import {courses} from './fixtures.js';
-import {arenaSpawns} from './tag-spawns.js';
-
 export const maps=[
   {id:'strand',style:'pool',theme:'离岸',number:'壹',
     goal:'跳进海面上的红色水池',
@@ -18,7 +15,7 @@ export const maps=[
       '从两侧窗框换墙跳上木窗台。也可以向右切进窗框背面，连续四次贴墙飞向看台。',
       '顺坡上看台可以从低门滑过。想走高处，在半坡左转，穿过两排高墙，再沿看台外侧绕过门框。',
       '走到底右转，沿白线接八跳。想走断墙就提前在白砖平台右转，第二排末端能切回跑道接五跳，也能换边跑完四排，从最后一面墙斜飞到气球之间的窄台。',
-      '在黑板前右转。沿直廊走可以穿过讲桌踩课桌。想走近路，出门后从右缘斜跳，沿琴房外的斜墙左右换边，最后一蹬直接飞向草坪。按顺序落到露天教室的草地或课桌上，听到铃声就说明进度已保存。',
+      '在黑板前右转。沿直廊走可以穿过讲桌踩课桌。想走近路，出门后从右缘斜跳，沿琴房外的斜墙左右换边，最后一蹬直接飞向草坪。抄近路落到露天教室的草地或课桌上也能存档，听到铃声就说明进度已保存。',
       '滑过电铃或从左边绕过。先蹬左墙，再蹬右墙，借窗下正墙蹬回左侧穿窗。连续换墙到红跑道。落到球场后，可以沿北侧斜坡下到草地，再沿小路回到校门。',
       '上红坡右转，滑过矮梁后朝右前方的两张课桌连跳，再从白砖平台跳到红门前。也可以从裁判席右前角蹬斜墙，切到弯道内侧连续换墙。'
     ]},
@@ -52,24 +49,16 @@ export const maps=[
     hero:[-1.28,1.77,-.7,.106,.003,64]}
 
 ];
-// Chase maps share the original geometry, outside the numbered timed courses.
-// Keep the original pool link working as the default chase destination.
-export const arenas=courses.map(m=>({...m,tag:true,arena:m.id,spawns:arenaSpawns[m.id],
-  ...(m.id==='pool'?{id:'tag',style:'pool'}:{})}));
-export const chapters=Object.fromEntries([...maps,...arenas].map(v=>[v.id,v]));
+export const chapters=Object.fromEntries(maps.map(v=>[v.id,v]));
 export const laps=3,ringSide=64;
 export const defaultMap='strand';
-export function initialMap(requested,arena){
-  if(requested==='tag')return arenas.find(m=>m.arena===arena)??chapters.tag;
+export function initialMap(requested){
   return maps.find(m=>m.id===requested)??chapters[defaultMap];
 }
 
 // Only menu metadata is needed before a choice. Keep each layout and its
 // gameplay data in the same lazy chunk, including any Unity replacements.
 const loaders={
-  tag:()=>import('./pool.js'),
-  backrooms:()=>import('./backrooms.js'),dream:()=>import('./dream.js'),
-  loop:()=>import('./loop.js'),city:()=>import('./city-layout.js'),
   strand:()=>import('./strand.js'),nap:()=>import('./nap.js'),
   mall:()=>import('./mall.js'),summer:()=>import('./summer.js'),
   station:()=>import('./station.js'),shift:()=>import('./shift.js'),
@@ -82,10 +71,9 @@ export async function prepareCourse(id){
   const data=await loaders[id]();
   if(id==='strand')Object.assign(m,{gate:data.strandGoal,waterline:data.strandWaterline,
     checkpoints:data.strandStarts,roofCat:data.strandCat});
-  if(id==='nap')m.roofCat=data.napCat;
   if(id==='nap'||id==='mall'){
     const stages=data[id+'Stages'];
-    Object.assign(m,{stages,gate:data[id+'Goal'],openFinish:true,bellAt:data.napBell,
+    Object.assign(m,{stages,gate:data[id+'Goal'],roofCat:data[id+'Cat'],openFinish:true,bellAt:data.napBell,
       marks:[...stages.map((s,i)=>[i,s.name]),[stages.length,id==='nap'?'放学':'录像厅']]});
   }
   if(data.route){
@@ -97,7 +85,7 @@ export async function prepareCourse(id){
     Object.assign(m,{pinwheels,poles,fitting,cicadaTrees,gate:summerGoal,roofCat:data.summerCat,
       marks:[[0,'梧桐里'],...pinwheels.map(({name},i)=>[i+1,name]),[5,'梧桐里']]});
   }
-  m.build=id==='loop'?(g,phase)=>data.loop(g,phase,ringSide,laps):data[m.arena??id];
+  m.build=data[id];
 }
 
 export const ringAngle=(x,z)=>Math.atan2(z,ringSide/2-x);
@@ -106,11 +94,9 @@ export const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
 // Both browser builds eliminate this branch and start with an empty cache.
 export const offlineMaps=[];
 if(typeof __DEV__==='undefined'){
-  await Promise.all([...maps,...arenas].map(m=>prepareCourse(m.id)));
-  for(const m of courses){
-    const {build}=arenas.find(a=>a.arena===m.id);
-    offlineMaps.push({...m,build});
-  }
+  const {fixtures}=await import('./fixtures.js');
+  offlineMaps.push(...fixtures(ringSide,laps));
+  await Promise.all(maps.map(m=>prepareCourse(m.id)));
 }
 export function roomDistance(x,z,y=0){
   if(z< -12||x<17&&z<29&&y>=4.5){

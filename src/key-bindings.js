@@ -3,7 +3,7 @@ export const defaultBindings=Object.freeze({
   forward:'KeyW',forwardAlt:'ArrowUp',back:'KeyS',backAlt:'ArrowDown',
   left:'KeyA',right:'KeyD',turnLeft:'ArrowLeft',turnRight:'ArrowRight',
   walk:'KeyQ',jump:'Space',slide:'ShiftLeft',checkpoint:'KeyR',restart:'KeyG',
-  pause:'KeyP',mute:'KeyM',skill:'KeyE'
+  pause:'KeyP',mute:'KeyM'
 });
 const slots=Object.keys(defaultBindings);
 const names={
@@ -25,11 +25,6 @@ export function loadBindings(saved){
   const keys={...defaultBindings};
   for(const slot of slots){
     if(keyLabel(saved?.[slot]))keys[slot]=saved[slot];
-  }
-  // Keep older custom layouts that already used E for another action.
-  if(!saved?.skill){
-    const used=new Set(slots.filter(k=>k!=='skill').map(k=>keys[k]));
-    keys.skill=Array.from('EFCTXZVBN1234567890',k=>/\d/.test(k)?'Digit'+k:'Key'+k).find(k=>!used.has(k));
   }
   return new Set(Object.values(keys)).size===slots.length?keys:defaultBindings;
 }

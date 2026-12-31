@@ -144,11 +144,6 @@ export class TouchLayout {
     this.drag=null;
     this.storage.save(key,this.saved);
   }
-  dockSkill(){
-    if(this.area?.id!=='touch')return;
-    const skill=this.area.parentElement.querySelector('#tagSkill');
-    if(skill&&!skill.hidden)dockBar(this.area,skill,this.pads);
-  }
   draw(keepPanel=false){
     const area=this.area;
     if(!area||!area.clientWidth||!area.clientHeight)return;
@@ -170,7 +165,6 @@ export class TouchLayout {
     }
     if(!editing){
       dockBar(area,area.parentElement.querySelector('#pauseBtnWrap'),this.pads);
-      this.dockSkill();
       return;
     }
     const panel=area.querySelector('#padPanel');

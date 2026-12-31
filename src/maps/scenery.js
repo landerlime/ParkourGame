@@ -4,7 +4,7 @@ import {LightAtlas} from './lightmap.js';
 // Procedural props are sizeable too. Import only those used by this course.
 let meadow,poolFixture,relics,surroundings,glyphs;
 export async function prepareScenery(id){
-  if(id==='dream')({meadow}=await import('./village.js'));
+  if(typeof __DEV__==='undefined'&&id==='dream')({meadow}=await import('./village.js'));
   if(id==='strand')({poolFixture}=await import('./poolside.js'));
   if(['nap','mall','summer','station','shift','dusk','monument'].includes(id)){
     const [objects,background]=await Promise.all([import('./relics.js'),import('./surroundings.js')]);
@@ -40,7 +40,7 @@ const finish={
   earth:[0x696649,12],stucco:[0xe5ddc6,13],roof:[0xaf4835,14],wood:[0x67503c,15],
   carmine:[0xc13528,16],bridge:[0xdad0af,17],fence:[0xf4e4c5,18],light:[0xfff7dc,19],school:[0xeaddbc,29]
 };
-function walls(b,light,glass){
+function walls(b,light,glass,launch){
   const theme=chapter.style||chapter.id;
   const defaultSkin={pool:'tile',backrooms:'paper',dream:'stucco',loop:'panels',nap:'school',mall:'arcade'}[theme];
   for(const o of solids){
@@ -60,6 +60,8 @@ function walls(b,light,glass){
     const skin=o.skin||defaultSkin;
     // Turned rectangles in the finish lane retain their six lightmap islands.
     if(o.cut&&!o.finishLane){
+      // The last offshore pier moves independently on the cat shortcut.
+      const batch=o.id==='last-launch'?launch:b;
       const {points,ix,iz}=o.cut;
       center[0]+=ix*.1;center[2]+=iz*.1;
       const cap=points.map(([x,z])=>[x,top,z]);
@@ -67,11 +69,11 @@ function walls(b,light,glass){
       const [ink,kind]=finish[skin];
       // Polygon caps have no rectangular lightmap island. Keep the
       // same wet tile response as the rectangular deck they meet.
-      b.face(cap,ink,theme==='nap'&&skin==='schoolTile'?32:20,center);
-      if(base>-15)b.face(foot,ink,20,center);
+      batch.face(cap,ink,theme==='nap'&&skin==='schoolTile'?32:20,center);
+      if(base>-15)batch.face(foot,ink,20,center);
       for(let i=0;i<points.length;i++){
         const j=(i+1)%points.length;
-        light.face(b,[foot[i],foot[j],cap[j],cap[i]],ink,kind,center,o);
+        light.face(batch,[foot[i],foot[j],cap[j],cap[i]],ink,kind,center,o);
       }
       continue;
     }
@@ -239,8 +241,8 @@ export function furnish(b,water,atlas,glare,items=decor){
 export function scenery(add,glare){
   const b=new Batch(),props=new Batch(),water=new Batch();
   const light=new LightAtlas();
-  const glass=new Batch();
-  walls(b,light,glass);
+  const glass=new Batch(),launch=new Batch();
+  walls(b,light,glass,launch);
   if(glass.p.length)add(glass,'Office glazing');
   furnish(props,water,light,glare);
   if(chapter.stages||chapter.pinwheels){
@@ -249,6 +251,7 @@ export function scenery(add,glare){
   }
   const atlas=light.bake();
   add(b,'Architecture');
+  if(launch.p.length)add(launch,'Launch pier');
   if(chapter.id==='dream')meadow(props,add);
   if(props.p.length)add(props,'Fixtures');
   return {atlas,water:water.p.length?water:null,fixtures:light.lights,glyphs:chapter.stages||chapter.pinwheels?glyphs:null};

@@ -3,22 +3,6 @@ import {makeNoise} from './geometry.js';
 import {bakeLight} from './lighting.js';
 import {packTiles} from './nearby.js';
 
-// The original city has its own road and skyline meshers. Its concrete
-// shader samples the light volume directly, without a per-face atlas.
-async function sceneryFor(id){
-  if(id==='city'){
-    const [{track},{city}]=await Promise.all([import('./track.js'),import('./city.js')]);
-    return (add,point)=>{
-      track(add,point);
-      city((batch,name)=>add(batch,'City '+name));
-      return {};
-    };
-  }
-  const {prepareScenery,scenery}=await import('./maps/scenery.js');
-  await prepareScenery(id);
-  return scenery;
-}
-
 // Prepare the typed arrays and bounding spheres off the rendering thread.
 // No GPU objects cross the worker boundary and no vertex data is copied back.
 export async function bakeScene({map,layouts,noise,near},progress,local=false){
@@ -40,7 +24,8 @@ export async function bakeScene({map,layouts,noise,near},progress,local=false){
     keep(raw.index);
     return raw;
   }
-  const scenery=await sceneryFor(id);
+  const {prepareScenery,scenery}=await import('./maps/scenery.js');
+  await prepareScenery(id);
   const scene={layouts:[]};
   for(const [phase,layout] of layouts.entries()){
     if(local)selectLevel(id,phase);
@@ -56,7 +41,7 @@ export async function bakeScene({map,layouts,noise,near},progress,local=false){
     const point=(...p)=>lamps.push(p);
     const result={meshes,lamps};
     const {atlas,water,fixtures,glyphs}=scenery(put,point);
-    if(atlas)result.atlas=keep(atlas.image.data);
+    result.atlas=keep(atlas.image.data);
     result.fixtures=fixtures;
     if(glyphs)result.glyphs=new Map(glyphs);
     if(water)result.water=mesh(water,'Tide');

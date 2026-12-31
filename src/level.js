@@ -81,17 +81,14 @@ export let spawnFloor;
 const worlds=new Map();
 const snapshot=()=>({solids,lamps,arches,wide,decor,stations,spawnFloor});
 
-// Tools also load the original timed course by ID. Passing the chase
-// descriptor selects its round rules while sharing the same geometry.
-export function selectLevel(map,phase=0){
-  const level=typeof map==='string'?levels[map]:map;
-  if(!level?.id)throw Error('Unknown map '+map);
-  const {id}=level;
-  if(id!=='loop'||level.tag)phase=0;
-  if(!level.build)throw Error('Map not loaded '+id);
+export function selectLevel(id,phase=0){
+  if(!Object.prototype.hasOwnProperty.call(levels,id))throw Error('Unknown map '+id);
+  // Strand moves a single mesh in place. Only its collision grid needs a variant.
+  if(id!=='loop'&&!(id==='strand'&&phase==='cat'))phase=0;
+  if(!levels[id].build)throw Error('Map not loaded '+id);
   const key=id+'-'+phase;
-  if(chapter===level&&pass===phase&&worlds.has(key))return;
-  chapter=level;pass=phase;FINISH=chapter.gate[2]*(phase===4?-1:1);
+  if(chapter.id===id&&solids===worlds.get(key)?.solids)return;
+  chapter=levels[id];pass=id==='loop'?phase:0;FINISH=chapter.gate[2]*(phase===4?-1:1);
   if(worlds.has(key)){
     ({solids,lamps,arches,wide,decor,stations,spawnFloor}=worlds.get(key));
     return;
@@ -115,16 +112,15 @@ if(typeof __DEV__==='undefined')selectLevel('city');
 
 // Send the mesher a snapshot, never the chapter's executable callbacks.
 // Structured cloning preserves references between a floor and its grid cells.
-export function sceneInput(map){
+export function sceneInput(id){
   const layouts=[];
-  selectLevel(map);
-  const {id,style,gate,stages,pinwheels,tag}=chapter;
-  for(let i=0;i<(id==='loop'&&!tag?5:1);i++){
-    selectLevel(map,i);
+  for(let i=0;i<(id==='loop'?5:1);i++){
+    selectLevel(id,i);
     layouts.push(snapshot());
   }
-  selectLevel(map);
-  return {map:{id,style,gate,stages,pinwheels,tag},layouts};
+  selectLevel(id);
+  const {style,gate,stages,pinwheels}=chapter;
+  return {map:{id,style,gate,stages,pinwheels},layouts};
 }
 
 // Only the worker changes its own copy of the active collision world.

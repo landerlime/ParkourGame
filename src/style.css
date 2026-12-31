@@ -101,6 +101,14 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 }
 #notice{position:fixed;left:50%;transform:translateX(-50%);text-align:center;line-height:1.85;width:max-content;max-width:90%;font-size:clamp(15px,2.1vh,21px);bottom:calc(var(--safeB) + max(20%,122px));animation:appear .25s both;z-index:6}
 .touching #notice{bottom:calc(var(--safeB) + 42%)}
+#catJumpHint{
+  position:absolute;top:calc(var(--safeT) + max(48px,12%));left:50%;transform:translateX(-50%);
+  width:max-content;max-width:94%;padding:.42em .95em;border-radius:.46em;background:#102a35cf;
+  font-size:clamp(15px,2.4vh,22px);color:#fff7df;text-align:center;letter-spacing:.06em
+}
+#catJumpKey{color:#ffdd8c}
+#catJumpHint small{margin-left:.7em;color:#d2e6e8}
+#catJumpHint:not([hidden])~#touch :is(#jump,#leftJump){border:2px solid #ffdf92;color:#ffedbd;box-shadow:0 0 14px #ffcf6b99}
 .padArea{position:absolute;inset:var(--safeT) var(--safeR) var(--safeB) var(--safeL)}
 [data-pad]{
   position:absolute;left:var(--padX);top:var(--padY);transform:translate(-50%,-50%);
@@ -203,6 +211,7 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 .resultActions{display:flex;flex-direction:column}
 .resultRanks:empty{display:none}
 .resultRanks{margin:-.95em 0 .4em;text-align:center;font-size:.89em;line-height:1.65;color:var(--dim)}
+.resultRanks>small{font-size:.7em}
 .resultRanks div{color:#efd49b}
 @media(max-height:570px) and (min-width:500px){
   #overlay[data-type=result] #dialog{width:94vw;max-width:670px}
@@ -239,7 +248,6 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 #atlas{position:absolute;right:calc(var(--safeR) + var(--edge));bottom:calc(var(--safeB) + 15.5%);text-align:right;pointer-events:auto}
 #mapList{display:flex;align-items:center;justify-content:flex-end;color:#cdcbbb}
 #atlas button{letter-spacing:.18em;position:relative;white-space:nowrap;padding-block:7px}
-#tagMode{color:#a9ebe2}
 #mapList small{font-size:.55em;margin-right:.75em;color:#c6bfaa;vertical-align:.24em}
 #mapList [aria-pressed=true],#atlas button:hover{color:#fff7db}
 #mapList [aria-pressed=true]::after{content:"";position:absolute;bottom:0;height:1px;left:0;right:.19em;background:linear-gradient(90deg,transparent,#e3d7a8 17%,#e7ddbe 90%,transparent)}
@@ -809,7 +817,7 @@ body:not(.touching) #hud.helmet #pauseBtnWrap{
 .runnerCaption{position:absolute;bottom:0;inset-inline:0;z-index:1;display:flex;align-items:center;
   flex-direction:column;gap:.32em;padding:.85em .1em;color:#f5f2e4;text-shadow:0 1px 3px #080d09}
 .runnerCaption>span{font-size:1.17em;letter-spacing:.13em}
-.runnerCaption b{padding:2px 3px;border-radius:3px;background:#102834e6;color:#b5edff;font-weight:500}
+.runnerCaption b{padding:2px 3px;border-radius:3px;background:#102834e6;color:#b5edff;font-weight:500;word-break:keep-all}
 .runnerCaption b,.runnerCaption b~small{font-size:.77em;gap:.12em;letter-spacing:0}
 .runnerCaption small{display:flex;align-items:center;gap:.38em;font-size:.83em;letter-spacing:.04em;color:#dedecf}
 .runnerCaption svg{width:1.1em;height:1.1em}

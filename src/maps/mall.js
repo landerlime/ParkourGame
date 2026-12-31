@@ -1,6 +1,10 @@
 // The two crossings share an atrium, 14 metres apart vertically. +Z is
 // north on the upper bridge, +X is east in the concourse underneath it.
 const east=Math.PI/2,west=-east,south=Math.PI;
+// Above the spawn point, facing runners returning along the canopy.
+const foyerCeiling=7.2,canopyThickness=.47;
+export const mallCat={x:0,y:foyerCeiling+canopyThickness,z:0,height:.64,turn:0,popAt:1.68,
+  preview:{wide:{x:-.42,z:-1.85},narrow:{x:.6,z:-1.7}}};
 // A 29 m drop takes about 1.5 s. Landing on the earlier route under
 // the upper bridge still counts as a miss, even above the fall limit.
 const stage=(x,y,z,yaw,name,minLanding=y-5)=>({x,y,z,yaw,name,minLanding,kill:y-29});
@@ -134,7 +138,7 @@ function shopfronts(g){
   const light=(x,y,z,yaw=0,scale=1)=>prop('relic',x,y,z,'light',yaw,scale);
   function canopy(x0,x1,z0,z1,h,rows=1){
     const cross=x1-x0>z1-z0,run=cross?x1-x0:z1-z0,span=cross?z1-z0:x1-x0;
-    box('soffit',x0,x1,z0,z1,h,h+.47,'ceiling');
+    box('soffit',x0,x1,z0,z1,h,h+canopyThickness,'ceiling');
     const count=Math.max(1,Math.round(run/6.2));
     for(let i=0;i<count;i++)for(let j=0;j<rows;j++){
       const v=(i+.5)*run/count,u=span*((j+.5)/rows);
@@ -173,7 +177,7 @@ function shopfronts(g){
     box('entrance-crown',x,x+.65,end,5.8,3.2,7.2,'marble');
   }
   box('rear',-4.15,4.15,5.8,6.7,-6,7.2,'shutter');
-  canopy(-4.15,4.15,-59.9,5.8,7.2,2);
+  canopy(-4.15,4.15,-59.9,5.8,foyerCeiling,2);
   for(const z of [-6.5,-17.55,-39.3,-51.8]){
     box('corridor-beam',-3.5,3.5,z,z+.58,5.25,7.2,'arcade');
     box('beam-cove',-3.5,3.5,z-.09,z+.66,5.15,5.25,'patina');

@@ -34,7 +34,6 @@
       <h1 id="title" lang="en">Run Your Way</h1>
       <nav class="choices" aria-label="主菜单">
         <button id="start" disabled>开始游戏</button>
-        <button id="tagMode" hidden>返回跑酷</button>
         <button id="landscapeBtn" hidden>横屏游玩</button>
         <button data-open="ranks">排行榜</button>
         <button data-open="help">操作按键</button>
@@ -66,6 +65,7 @@
     <div id="speedBlur" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
     <div id="crosshair" hidden aria-hidden="true"></div>
     <div id="summerStatus" hidden aria-hidden="true"></div>
+    <div id="catJumpHint" role="status" hidden>按一下「<b id="catJumpKey"></b>」跳进红池！<small>本局不计成绩</small></div>
     <div id="telemetry">
       <div id="runClock" aria-label="关卡与用时">
         <span id="courseName"></span><b id="elapsedTime">00.00</b><i>s</i>

@@ -403,6 +403,99 @@ test('left jump and slide sweeps never take control away from a third finger aim
   assert.ok(controls.read().jump);
 });
 
+for(const rotated of [false,true])for(const jumpFirst of [true,false]){
+  test(`a screen swipe works through takeoff and jump release, jumpFirst=${jumpFirst}, rotated=${rotated}`,t=>{
+    const {controls,player,push,press,move,release,send,events}=phone(t,rotated);
+    push();
+    if(!jumpFirst)press('world',3,440,132);
+    press('jump',2,746,288);
+    player.tick(controls.read());
+    assert.equal(player.ground,false);
+    if(jumpFirst)press('world',3,440,132);
+    assert.equal(player.yaw,0);
+    move(2,723,275);
+    move(3,500,132);
+    assert.ok(Math.abs(player.yaw-60*3.55/844)<1e-9);
+    assert.equal(player.pitch,0);
+    const held=controls.read();
+    assert.ok(held.hold&&!held.jump&&held.forward===1);
+    release(2,723,275);
+    send('lostpointercapture',2,723,275);
+    move(3,560,132);
+    assert.ok(Math.abs(player.yaw-120*3.55/844)<1e-9);
+    assert.equal(controls.aimId,3);
+    assert.equal(controls.read().hold,false);
+    assert.deepEqual(events.filter(name=>name==='jump'),['jump']);
+  });
+}
+
+for(const end of ['pointerup','pointercancel','lostpointercapture']){
+  test('held jump can resume aiming from its latest coordinates on '+end,t=>{
+    const {controls,player,press,move,send}=phone(t);
+    press('world',2,445,120);
+    press('jump',3,746,288);
+    move(3,610,196);
+    move(2,485,120);
+    const yaw=player.yaw;
+    send(end,2,485,120);
+    assert.equal(controls.aimId,3);
+    move(3,615,196);
+    assert.equal(player.yaw,yaw);
+    move(3,635,196);
+    assert.ok(Math.abs(player.yaw-yaw-20*3.55/844)<1e-9);
+    assert.equal(player.pitch,0);
+    assert.equal(controls.read().hold,true);
+  });
+}
+
+test('screen aim survives a concurrent slide-to-jump and a held left jump never takes over',t=>{
+  const {controls,player,push,press,move,release}=phone(t);
+  push();
+  press('slide',2,650,335);
+  player.tick(controls.read());
+  press('world',3,460,120);
+  move(2,691,315);move(2,746,288);
+  player.tick(controls.read());
+  assert.ok(player.slideJump);
+  assert.equal(player.yaw,0);
+  move(3,490,120);
+  assert.ok(Math.abs(player.yaw-30*3.55/844)<1e-9);
+  press('leftJump',4,120,180);
+  release(2,746,288);release(3,490,120);
+  assert.equal(controls.aimId,null);
+  assert.equal(controls.moveId,1);
+  assert.ok(controls.read().hold);
+});
+
+test('overlapping swipes hand off without replaying ignored motion or retaining cleared contacts',t=>{
+  const {controls,player,press,move,release}=phone(t);
+  press('world',2,440,132);
+  press('jump',3,746,288);
+  press('world',4,500,120);
+  move(4,630,178);
+  move(2,460,132);
+  release(2,460,132);
+  assert.equal(controls.aimId,4);
+  move(4,660,178);
+  assert.ok(Math.abs(player.yaw-50*3.55/844)<1e-9);
+  assert.equal(player.pitch,0);
+  controls.clear();
+  press('world',5,400,100);release(5,400,100);
+  assert.equal(controls.aimId,null);
+  assert.equal(controls.read().hold,false);
+});
+
+test('a WebView without pointer capture still accepts a jump and a drag on the button',t=>{
+  const {controls,player,press,move,release,elements}=phone(t);
+  elements.jump.setPointerCapture=()=>{throw new Error('unavailable')};
+  press('jump',2,746,288);
+  assert.equal(controls.read().jump,true);
+  move(2,781,288);
+  assert.ok(Math.abs(player.yaw-30*3.55/844)<1e-9);
+  release(2,781,288);
+  assert.equal(controls.read().hold,false);
+});
+
 test('cancel, reset and pinwheel fitting do not leave actions or auto-run locked',t=>{
   const {controls,player,elements,push,release,press,send}=phone(t);
   for(const reason of ['cancel','clear','mount']){

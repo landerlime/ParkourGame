@@ -5,10 +5,21 @@ import {bevel,prism} from '../facets.js';
 export const strandGoal=data.goal;
 export const strandWaterline=data.props.find(p=>p.type==='water').y;
 
+// Bring just the low pier into standing-jump range for the cat visit.
+// The scored route and saved replays keep the original takeoff.
+const pier=data.blocks.find(b=>b.id==='last-launch');
+const cx=(pier.x0+pier.x1)/2,cz=(pier.z0+pier.z1)/2;
+const [gx,,gz]=strandGoal,yaw=Math.atan2(gx-cx,gz-cz);
+const shift=Math.hypot(gx-cx,gz-cz)-8.6;
+const dx=shift*Math.sin(yaw),dz=shift*Math.cos(yaw);
+const closePier={...pier,x0:pier.x0+dx,x1:pier.x1+dx,z0:pier.z0+dz,z1:pier.z1+dz,
+  corners:pier.corners.map(([x,z])=>[x+dx,z+dz])};
+
 // Looking east at the three teal ribs, north is screen left. Use the
 // far left corner of the taller section, across the roof from the ribs.
 const roof=data.blocks.filter(b=>b.id==='east-tower').reduce((a,b)=>a.z1>b.z1?a:b);
 export const strandCat={x:roof.x1-.5,y:roof.top,z:roof.z1-.5,height:.64,turn:-Math.PI/8,popAt:1.68,
+  shortcut:{x:cx+dx,y:pier.top,z:cz+dz,yaw,pitch:-.43,dx,dz},
   preview:{wide:{x:-2.02,z:17.5},narrow:{x:-.98,z:17.5}}};
 
 // Feet are resolved against the actual floor. The height hint selects the
@@ -36,8 +47,9 @@ const poolside={
   upperPool:   ['shade', -4.7,  3.45, .3,     0xc9563d]
 };
 
-export function strand(g){
-  for(const b of data.blocks){
+export function strand(g,phase){
+  for(const original of data.blocks){
+    const b=phase==='cat'&&original===pier?closePier:original;
     const {id,x0,x1,z0,z1,base,top,skin,type,slope,stop,corners}=b;
     const o=g.box(id,x0,x1,z0,z1,base,top,skin,type,slope);
     if(stop)o.stop=stop;

@@ -59,3 +59,102 @@ test('ordinary locked motion does not request or double-count coalesced samples'
   near(player.yaw,-699*.00214);
   near(player.pitch,-2*.00214);
 });
+
+function desktop(t,{coarse=false}={}){
+  t.mock.timers.enable({apis:['setTimeout']});
+  const elements={};
+  const doc=Object.assign(new EventTarget(),{
+    pointerLockElement:null,
+    getElementById:id=>elements[id]??=Object.assign(new EventTarget(),{
+      classList:{remove(){},toggle(){}},style:{setProperty(){}},focus(){},setPointerCapture(){}
+    })
+  });
+  Object.assign(globalThis,{document:doc,window:new EventTarget(),matchMedia:()=>({matches:coarse})});
+  t.after(()=>{for(const k of ['window','document','matchMedia'])delete globalThis[k]});
+  const player={yaw:0,pitch:0},hints=[];
+  const page={player,settings:{sens:1},running:true,playable(){return this.running},
+    setTouch(){},mouseLockHint(show){hints.push(show)},pause(){this.running=false}};
+  const controls=new Controls(page),canvas=controls.canvas;
+  const press=(target=canvas,button=0)=>target.dispatchEvent(Object.assign(new Event('pointerdown'),{
+    pointerType:'mouse',pointerId:1,button,clientX:100,clientY:50
+  }));
+  function lockChanged(el){
+    doc.pointerLockElement=el;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+  }
+  return {page,doc,player,controls,canvas,hints,press,lockChanged};
+}
+
+test('a denied start can drag and a fresh left click can still lock without changing sensitivity',async t=>{
+  const {page,doc,player,controls,canvas,hints,press,lockChanged}=desktop(t);
+  let requests=0;
+  canvas.requestPointerLock=async()=>{if(++requests<3)throw new Error('denied')};
+  controls.lock();
+  await Promise.resolve();
+  doc.dispatchEvent(new Event('pointerlockerror'));
+  assert.deepEqual(hints,[true]);
+  press(canvas,2);
+  assert.equal(requests,1);
+  press();
+  await Promise.resolve();
+  controls.move({pointerType:'mouse',pointerId:1,clientX:140,clientY:55});
+  near(player.yaw,40*.00214);
+  controls.up({pointerId:1,type:'pointerup'});
+  press();
+  assert.equal(requests,3);
+  lockChanged(canvas);
+  controls.move(motion(23));
+  near(player.yaw,63*.00214);
+  assert.equal(controls.aimId,null);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(hints,[true,false]);
+  lockChanged(null);
+  assert.equal(page.running,false);
+});
+
+test('a real mouse on a coarse desktop can start the run and silent failures never trigger automatic retries',t=>{
+  const {page,doc,controls,canvas,hints,press}=desktop(t,{coarse:true});
+  let requests=0;
+  canvas.requestPointerLock=()=>{requests++};
+  assert.equal(controls.touch,true);
+  controls.lock();
+  assert.equal(requests,0);
+  page.running=false;
+  press(doc);
+  page.running=true;
+  controls.lock();
+  t.mock.timers.tick(8000);
+  assert.equal(requests,1);
+  assert.deepEqual(hints,[true]);
+  press();
+  assert.equal(requests,2);
+  controls.unlock();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(hints,[true]);
+});
+
+test('unsupported pointer lock and capture still permit left-drag inside the game',t=>{
+  const {controls,player,canvas,hints,press}=desktop(t);
+  canvas.setPointerCapture=()=>{throw new Error('capture unavailable')};
+  controls.lock();
+  press();
+  controls.move({pointerType:'mouse',pointerId:1,clientX:155,clientY:50});
+  controls.up({pointerId:1,type:'pointerup'});
+  controls.move({pointerType:'mouse',pointerId:1,clientX:195,clientY:50});
+  near(player.yaw,55*.00214);
+  assert.deepEqual(hints,[true]);
+});
+
+test('a late lock after pause is released, never trapping the pointer on the menu',t=>{
+  const {page,doc,controls,canvas,hints,lockChanged}=desktop(t);
+  let exits=0;
+  canvas.requestPointerLock=()=>{};
+  doc.exitPointerLock=()=>{exits++};
+  controls.lock();
+  page.pause();
+  controls.unlock();
+  lockChanged(canvas);
+  t.mock.timers.tick(5000);
+  assert.equal(exits,1);
+  assert.deepEqual(hints,[]);
+});

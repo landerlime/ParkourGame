@@ -1,10 +1,6 @@
 varying vec3 skyRay;
 void main(){
     vec3 ray=normalize(skyRay);
-    if(quality<-.5){
-        gl_FragColor=vec4(nearSky(ray),1.);
-        return;
-    }
     float y=max(0.,ray.y);
     float facing=sat(dot(ray,sunDir));
     float edge=pow(facing,5.);

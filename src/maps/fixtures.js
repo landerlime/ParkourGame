@@ -1,5 +1,11 @@
-// Metadata shared by the original timed runs and the chase map picker.
-export const courses=[
+// Retired courses are only loaded by Node route tests and guide generators.
+import {pool} from './pool.js';
+import {backrooms} from './backrooms.js';
+import {dream} from './dream.js';
+import {loop} from './loop.js';
+import {city} from './city-layout.js';
+
+const courses=[
   {id:'pool',title:'退潮以后',theme:'池核',subtitle:'退潮以后',number:'壹',
     goal:'穿过最后一座白色跳台下的日光门',tip:'贴池壁越过水槽，或下水沿斜坡登上看台。',
     gate:[-10.8,4.8,358,3.6,8],hero:[-2.65,1.86,-3.9,.54,-.081,64],
@@ -20,3 +26,8 @@ export const courses=[
     goal:'去往完整巨环下的拱门',tip:'可以穿过两翼的拱廊，也可以从更高处抄近路。',
     gate:[0,2.7,416,4.2,9.9]},
 ];
+
+export function fixtures(ringSide,laps){
+  const builds={pool,backrooms,dream,city,loop:(g,phase)=>loop(g,phase,ringSide,laps)};
+  return courses.map(m=>({...m,build:builds[m.id]}));
+}

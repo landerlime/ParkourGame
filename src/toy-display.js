@@ -6,16 +6,38 @@ export function installToyDisplay(host,display,fullscreen){
   if(!host.toy&&!host.toyReady)return ()=>{};
   const touch=host.matchMedia?.('(pointer: coarse)').matches||host.navigator?.maxTouchPoints>1;
   const legacy=touch&&/BiliApp|BiliHarmony/i.test(host.navigator?.userAgent);
-  let sdk,state,mobile=false,requested=false,choice,frame,timeout;
+  let sdk,state,refresh,mobile=false,requested=false,choice,frame,timeout;
   const wasHidden=fullscreen.hidden;
   function activate(){
     if(mobile)return;
     mobile=true;
+    display.toyFullscreen=null;
     // The one menu toggle controls both native orientation and immersion.
     fullscreen.hidden=true;
     display.setLandscape(choice??true);
   }
-  async function request(landscape){
+  async function setImmersive(immersive){
+    await sdk.setContainerMode({immersive});
+    // Reuse the throttled snapshot reader if a notification is missing.
+    if(state?.immersive!==immersive)refresh();
+  }
+  function desktop(){
+    if(!sdk?.setContainerMode||host.document.hidden)return;
+    // Keep the browser button until the host confirms native entry.
+    if(state?.immersive||display.toyFullscreen){
+      display.toyFullscreen={
+        active:state.immersive,
+        toggle:()=>setImmersive(!state.immersive)
+      };
+      display.syncFullscreen?.();
+    }
+    if(requested)return;
+    requested=true;
+    if(!state?.immersive&&!host.document.fullscreenElement&&!host.document.webkitFullscreenElement){
+      setImmersive(true).catch(()=>{});
+    }
+  }
+  async function orient(landscape){
     if(!mobile||!sdk?.setContainerMode||host.document.hidden)return;
     requested=true;
     const orientation=landscape?'landscape':'portrait';
@@ -26,22 +48,30 @@ export function installToyDisplay(host,display,fullscreen){
     }
   }
   function start(){
+    if(state?.deviceType==='desktop')return desktop();
     if(!mobile||!sdk||requested||host.document.hidden)return;
     if(choice===undefined&&state?.orientation==='landscape'&&state.immersive){
       requested=true;
       return;
     }
-    request(choice??true);
+    orient(choice??true);
   }
   display.onToggle=landscape=>{
     choice=landscape;
-    request(landscape);
+    orient(landscape);
   };
   const dispose=installToySafeArea(host,{
-    connected(api){
+    async connected(api,schedule){
       sdk=api;
+      refresh=schedule;
       if(state)start();
       else if(legacy)timeout=setTimeout(start,300);
+      else if(!touch&&api.setContainerMode&&api.isSupport){
+        // Some bridges expose capability checks before sending device state.
+        try{
+          if(await api.isSupport('setContainerMode')&&sdk&&!state)desktop();
+        }catch{}
+      }
     },
     state(next){
       state=next;
@@ -51,10 +81,10 @@ export function installToyDisplay(host,display,fullscreen){
           fullscreen.hidden=wasHidden;
           display.setLandscape(choice??false);
         }
-        return;
+      }else{
+        if(next.deviceType==='phone'||next.deviceType==='tablet'||(touch&&next.safeArea))activate();
+        if(!mobile)return;
       }
-      if(next.deviceType==='phone'||next.deviceType==='tablet'||(touch&&next.safeArea))activate();
-      if(!mobile)return;
       start();
       // Mode resolution isn't a success receipt. The actual WebView bounds
       // determine whether to keep the CSS turn or remove it after rotation.
@@ -67,6 +97,8 @@ export function installToyDisplay(host,display,fullscreen){
       clearTimeout(timeout);
       if(frame!=null)host.cancelAnimationFrame(frame);
       display.onToggle=null;
+      display.toyFullscreen=null;
+      sdk=null;
     }
   });
   if(legacy&&!state)activate();

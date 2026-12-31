@@ -141,9 +141,9 @@ export class RoofCat {
       this.guest.morphTargetInfluences[1]=motion*.43*Math.sin(time*1.8);
     }
     const elapsed=p.catAt==null?-1:p.time-p.catAt;
-    this.active=!home&&elapsed>=0&&elapsed<catDuration;
+    this.active=!home&&!p.complete&&elapsed>=0&&elapsed<catDuration;
     // Replay poses have no pickup state. Only the live runner owns this visit.
-    this.cat.visible=this.shadow.visible=!home&&p.catAt===null;
+    this.cat.visible=this.shadow.visible=!home&&!found&&p.catAt===null;
     if(this.cat.visible){
       this.trigger=null;
       this.cat.morphTargetInfluences[0]=motion*.1*(1+Math.sin(p.time*3));

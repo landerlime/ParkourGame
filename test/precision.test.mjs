@@ -89,25 +89,38 @@ for(const id of ['nap','mall']){
     p.newRun();
     assert.deepEqual([p.cp,p.time,p.falls,p.complete,p.x,p.y,p.z,p.yaw],[0,0,0,false,0,0,0,chapter.stages[0].yaw]);
   });
-  test(id+' 掠过或跳段不会存档，失足回上一段',()=>{
+}
+
+for(const id of ['nap','mall','station','shift','dusk','monument']){
+  test(id+' 实际落地可跳级，折返不降级，手动返回和失足均从新点复活',()=>{
     selectLevel(id);
-    const p=new Runner();
-    const contact=(x,y,z,ground)=>{
-      Object.assign(p,{x,y,z,ground,support:floorAt(x,y,z)});
-      p.progress(x,z);
-    };
-    const [start,next,third]=chapter.stages;
-    contact(next.x,next.y,next.z,false);
-    contact(third.x,third.y,third.z,true);
-    assert.ok(!p.complete&&p.cp===0);
-    contact(next.x,next.y,next.z,true);
-    assert.equal(p.cp,1);
-    Object.assign(p,{x:-150,z:200,y:next.kill-1,ground:false,support:null});
-    p.tick({});
-    assert.equal(p.falls,1);
-    for(let t=0;t<.5/DT;t++)p.tick({});
-    assert.deepEqual([p.cp,p.x,p.z,p.yaw],[1,next.x,next.z,next.yaw]);
-    assert.notEqual(start.z,p.z);
+    for(let i=2;i<chapter.stages.length;i++){
+      const splits=[];
+      const p=new Runner((e,n)=>{if(e==='split')splits.push(n)});
+      const contact=({x,y,z},ground)=>{
+        Object.assign(p,{x,y,z,ground,support:floorAt(x,y,z),started:true,time:5});
+        p.progress(x,z);
+      };
+      const stage=chapter.stages[i];
+      contact(stage,false);
+      assert.equal(p.cp,0);
+      contact(stage,true);
+      assert.equal(p.cp,i);
+      assert.ok(!p.complete);
+      assert.deepEqual(p.splits,[0,...Array(i-1).fill(null),5]);
+      const safe=p.safe;
+      contact(stage,true);
+      contact(chapter.stages[i-1],true);
+      assert.equal(p.safe,safe);
+      assert.deepEqual(splits,[i]);
+      p.returnToCheckpoint();
+      for(let j=0;j<.5/DT&&p.respawning;j++)p.tick({});
+      assert.deepEqual([p.cp,p.x,p.y,p.z,p.yaw,p.falls],[i,stage.x,stage.y,stage.z,stage.yaw,0]);
+      checkRespawn(p);
+      p.newRun();
+      assert.equal(p.cp,0);
+      assert.deepEqual(p.splits,[0]);
+    }
   });
 }
 
@@ -252,7 +265,7 @@ test('直跳或漏掉窗外的蹬墙会跌回球场或飞出边线，坠入云�
   }
 });
 
-test('校园低处有实体就能着地，进度不因落在草地上改变',()=>{
+test('校园落到课桌可跳级存档，落在普通草地和楼顶不会改变进度',()=>{
   selectLevel('nap');
   assert.ok(!solids.some(b=>b.id.startsWith('nap-out-')));
   for(const [x,z,top,id] of [[155.5,59.5,4,'football-field'],[139,39,4,'football-field'],
@@ -263,7 +276,7 @@ test('校园低处有实体就能着地，进度不因落在草地上改变',()=
     assert.equal(p.support?.id,id);
     assert.ok(p.ground&&Math.abs(p.y-top)<.001);
     assert.equal(p.falls,0);
-    assert.equal(p.cp,6);
+    assert.equal(p.cp,id==='classroom-desk'?chapter.bellAt:6);
   }
 });
 
