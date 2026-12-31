@@ -9,6 +9,23 @@ import {defaultBindings} from './key-bindings.js';
 const $=id=>document.getElementById(id);
 const coarse=()=>matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches;
 const pads=['jump','slide','leftJump'];
+const withinMouseLimit=e=>Math.abs(e.movementX)<700&&Math.abs(e.movementY)<700;
+function validLockedMove(e){
+  if(withinMouseLimit(e))return true;
+  // A fast flick can arrive as one large pointermove. Keep the spike
+  // guard on each sample and apply the verified total only once.
+  if(e.pointerType!=='mouse')return false;
+  const samples=e.getCoalescedEvents?.();
+  if(!samples||samples.length<2)return false;
+  let dx=0,dy=0;
+  for(const sample of samples){
+    if(!withinMouseLimit(sample))return false;
+    dx+=sample.movementX;
+    dy+=sample.movementY;
+  }
+  return dx===e.movementX&&dy===e.movementY;
+}
+
 export class Controls {
   constructor(page){
     this.page=page;
@@ -284,7 +301,7 @@ export class Controls {
   move(e){
     if(!this.page.playable())return;
     if(document.pointerLockElement===this.canvas){
-      if(Math.abs(e.movementX)<700&&Math.abs(e.movementY)<700)this.look(e.movementX,e.movementY);
+      if(validLockedMove(e))this.look(e.movementX,e.movementY);
       return;
     }
     if(e.pointerId===this.swipe?.id&&this.slideToJump(e,viewport.point(e)))return;
