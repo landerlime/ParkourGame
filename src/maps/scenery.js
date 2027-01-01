@@ -129,6 +129,7 @@ function digit(box,num,z,y,x,size,col){
 export function furnish(b,water,atlas,glare,items=decor){
   const rng=random(737);
   for(const {type,x,y,z,q,args} of items){
+    b.itemStarts?.push(b.idx.length);
     if(type==='poolside'){
       const [,kind,yaw,accent]=args;
       const floor=floorAt(x,y,z);
@@ -244,6 +245,9 @@ export function scenery(add,glare){
   const glass=new Batch(),launch=new Batch();
   walls(b,light,glass,launch);
   if(glass.p.length)add(glass,'Office glazing');
+  // Keep individual drains, ladders and pool furniture contiguous for both
+  // the player's camera and the reflected view.
+  if(chapter.id==='strand')props.itemStarts=[];
   furnish(props,water,light,glare);
   if(chapter.stages||chapter.pinwheels){
     if(chapter.stages)surroundings(props,light,glare);

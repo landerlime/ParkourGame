@@ -1,7 +1,24 @@
+import {Box3,Sphere,Vector3} from 'three';
 import {selectLevel,useSceneInput} from './level.js';
 import {makeNoise} from './geometry.js';
 import {bakeLight} from './lighting.js';
 import {packTiles} from './nearby.js';
+
+// Use the same index ranges and bounding spheres as nearby tiles, without
+// reordering the original batch. A water-only item adds no fixture indices.
+function fixtureRanges(geometry,starts){
+  const box=new Box3(),sphere=new Sphere(),point=new Vector3(),ranges=[];
+  const indices=geometry.index.array,position=geometry.attributes.position;
+  for(const [i,start] of starts.entries()){
+    const end=starts[i+1]??indices.length;
+    if(start===end)continue;
+    box.makeEmpty();
+    for(let j=start;j<end;j++)box.expandByPoint(point.fromBufferAttribute(position,indices[j]));
+    box.getBoundingSphere(sphere);
+    ranges.push({start,count:end-start,center:sphere.center.toArray(),radius:sphere.radius+.01});
+  }
+  return ranges;
+}
 
 // Prepare the typed arrays and bounding spheres off the rendering thread.
 // No GPU objects cross the worker boundary and no vertex data is copied back.
@@ -20,6 +37,7 @@ export async function bakeScene({map,layouts,noise,near},progress,local=false){
     // sharing the same buffers for the shortest draw distance.
     if(id==='nap'&&name==='Fixtures')packTiles(raw,3);
     else if(near)packTiles(raw);
+    if(batch.itemStarts)raw.fixtureRanges=raw.tiles??fixtureRanges(g,batch.itemStarts);
     for(const [,array] of raw.attributes)keep(array);
     keep(raw.index);
     return raw;

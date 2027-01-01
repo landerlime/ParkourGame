@@ -30,12 +30,32 @@ vec3 shafts(vec3 ray,float dist){
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   float steps=quality>1.5?14.:8.;
   float scatter=0.;
-  for(int i=0;i<14;i++){
-    if(float(i)>=steps) break;
-    float t=(float(i)+jitter)/steps;
-    vec3 pos=origin+t*delta;
-    scatter+=step(pos.z,texture2D(castMap,pos.xy).r);
-  }
+  #ifdef STRAND
+    // The depth texture has only level zero. Issue eight independent taps
+    // and one uniform branch for the six extra taps on the highest preset.
+    vec3 pos;
+    #pragma unroll_loop_start
+    for(int i=0;i<8;i++){
+      pos=origin+((float(UNROLLED_LOOP_INDEX)+jitter)/steps)*delta;
+      scatter+=step(pos.z,textureLod(castMap,pos.xy,0.).r);
+    }
+    #pragma unroll_loop_end
+    if(steps>8.){
+      #pragma unroll_loop_start
+      for(int i=8;i<14;i++){
+        pos=origin+((float(UNROLLED_LOOP_INDEX)+jitter)/steps)*delta;
+        scatter+=step(pos.z,textureLod(castMap,pos.xy,0.).r);
+      }
+      #pragma unroll_loop_end
+    }
+  #else
+    for(int i=0;i<14;i++){
+      if(float(i)>=steps) break;
+      float t=(float(i)+jitter)/steps;
+      vec3 pos=origin+t*delta;
+      scatter+=step(pos.z,texture2D(castMap,pos.xy).r);
+    }
+  #endif
   float forward=sat(dot(ray,directLight));
   float intensity=(.67+.92*sq(forward)+1.13*pow(forward,9.))*(1.-.85*rain);
   return vec3(1.,.898,.695)*intensity*(scatter/steps)*(.13-.13*exp(-depth*.032));

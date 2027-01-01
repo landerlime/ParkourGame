@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {isStatic,packTiles,tileGeometry,Nearby,fadeStart,fadeEnd,tileRange} from './nearby.js';
+import {FixtureCulling} from './fixture-culling.js';
 import {viewport} from './viewport.js';
 import { Body } from './body.js';
 import { Ghost } from './ghost.js';
@@ -399,6 +400,7 @@ export class View {
   // A cached full-detail bake is packed once, only if the player requests it.
   setRange(position){
     const near=this.level<0;
+    this.fixtureCulling=null;
     this.sun?.dispose();this.mirrorTarget?.dispose();
     this.sun=this.mirrorTarget=null;
     this.un.castMap.value=this.un.reflection.value=null;
@@ -424,7 +426,10 @@ export class View {
         l.nearby=null;
         for(const raw of meshes){
           if(raw.regions)for(const region of raw.regions)add(tileGeometry(raw,region));
-          else add(raw);
+          else{
+            const mesh=add(raw);
+            if(raw.fixtureRanges)this.fixtureCulling=new FixtureCulling(mesh.geometry,raw.fixtureRanges);
+          }
         }
       }
       if(this.un.irradiance.value){
@@ -449,15 +454,20 @@ export class View {
     const {mirrorTarget:rt,cam,un,mirrorCam:mirror,ren}=this;
     const size=[320,512,768][this.level??1],w=Math.min(size,Math.floor(size*cam.aspect)),h=Math.floor(w/cam.aspect);
     if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
-    mirror.copy(cam);
-    mirror.layers.set(0); // Skip the fireworks in all secondary passes.
+    // Copy only the projection and position. The reflected camera has its
+    // own orientation and stays on layer zero to skip the fireworks.
+    mirror.projectionMatrix.copy(cam.projectionMatrix);
+    mirror.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    mirror.position.copy(cam.position);
     mirror.position.y=2*elevation-cam.position.y;
-    const dir=cam.getWorldDirection(new THREE.Vector3());
+    this.mirrorDirection??=new THREE.Vector3();
+    const dir=this.mirrorDirection.setFromMatrixColumn(cam.matrixWorld,2).normalize().negate();
     dir.y*=-1;
     mirror.up.set(0,1,0).applyQuaternion(cam.quaternion);
     mirror.up.y*=-1;
     mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld();
     un.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    this.fixtureCulling?.update(cam,un.mirrorVP.value);
     un.mirrorClip.value=elevation+(this.water?-.01:.012);un.reflection.value=null;
     if(this.water)this.water.visible=false;
     ren.setRenderTarget(rt);ren.render(this.scene,mirror);ren.setRenderTarget(null);

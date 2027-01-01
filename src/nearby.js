@@ -77,6 +77,9 @@ export function packTiles(raw,tilesPerSide=0){
   }else{
     for(const bucket of buckets.values())pack(bucket);
   }
+  // Repacking invalidates the original per-object spans. Use the new,
+  // contiguous tile ranges if the player later switches back to long range.
+  if(raw.fixtureRanges)raw.fixtureRanges=raw.tiles;
   raw.index=vertex<65535?new Uint16Array(ordered):ordered;
   let extra=raw.index.byteLength-index.byteLength;
   raw.attributes=attributes.map(([name,array,size])=>{
