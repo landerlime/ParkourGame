@@ -510,7 +510,7 @@ export class View {
     const changed=(level<0)!==(this.level<0);
     this.level=level;this.un.quality.value=level;
     // Changing the far plane doesn't require rebuilding the static meshes.
-    this.cam.far=level<0?tileRange:[1000,1300,1850][level??1];
+    this.cam.far=level<0?tileRange:[850,1300,1850][level??1];
     this.fireworks?.quality(level);
     if(changed&&this.world)this.setRange(this.cam.position);
     this.resize();
