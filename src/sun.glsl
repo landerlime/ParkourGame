@@ -30,7 +30,7 @@ vec3 shafts(vec3 ray,float dist){
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
   float steps=quality>1.5?14.:8.;
   float scatter=0.;
-  #ifdef STRAND
+  #if defined(STRAND) || defined(SUMMER) || defined(MALL)
     // The depth texture has only level zero. Issue eight independent taps
     // and one uniform branch for the six extra taps on the highest preset.
     vec3 pos;

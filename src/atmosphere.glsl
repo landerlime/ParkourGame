@@ -115,6 +115,7 @@ vec3 cloudSea(vec3 ray){
 // The camera passes into the cloud before the reset. Keep close ledges
 // visible even when standing on one of the low balconies.
 vec3 campusMist(vec3 col,vec3 ray,float dist){
+    if(cameraPosition.y>=-8.)return col;
     float depth=1.-smoothstep(-23.2,-8.,cameraPosition.y);
     float optical=depth*depth*dist*.108;
     vec3 milk=vec3(.918,.937,.92)+vec3(.066,.052,.04)*ray.y;

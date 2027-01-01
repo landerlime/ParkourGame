@@ -7,7 +7,8 @@
   #endif
   vec3 sun=normalize(directLight),R=reflect(ray,n);
   float sky=irradianceAt(P+.76*n).x;
-  float direct=sunTest(P,n,sky)*max(0.,dot(n,sun));
+  float direct=max(0.,dot(n,sun));
+  if(direct>0.)direct*=sunTest(P,n,sky);
   float edge=pow(1.-sat(dot(-ray,n)),4.);
   float sparkle=pow(sat(dot(R,sun)),72.);
   #ifdef NAP
@@ -15,9 +16,14 @@
     // on the two lighter presets. Keep lane markings at full resolution.
     bool detail=quality>.5&&k!=28&&k!=44&&k!=45;
     vec3 weather=texture2D(grain,uv*vec2(.062,.136)).rgb;
-    float flecking=detail?.26*fleck(uv*.457):.14*(weather.b-.5);
+    bool blueConcrete=k==64;
+    bool masonry=k==52||k==32||k==29||k==62||k==63||k==53||k==54||k==18||k==13||k==51||blueConcrete;
+    bool paved=masonry||k==50;
+    // Rendered masonry replaces the base colour. Chalk and track
+    // paint retain theirs, including all fine grain at the higher presets.
+    float flecking=detail&&(!masonry||k==51)?.26*fleck(uv*.457):.14*(weather.b-.5);
     float macro=detail?texture2D(grain,uv*.018).r:weather.r;
-    float streak=detail?texture2D(grain,uv*vec2(.112,.006)).r:weather.g;
+    float streak=detail&&!paved?texture2D(grain,uv*vec2(.112,.006)).r:weather.g;
   #else
     float flecking=flecks(uv);
     float macro=texture2D(grain,uv*.018).r;
@@ -59,10 +65,6 @@
     // Retain warm paint against the cold, almost shadowless sky. The
     // photographic scans are in display space like the rest of the atlas.
     vec2 wash=uv*.143+vec2(.04,-.016)*macro;
-    // Only the track and paved floors use rubber grain and wet patches.
-    bool blueConcrete=k==64;
-    bool masonry=k==52||k==32||k==29||k==62||k==63||k==53||k==54||k==18||k==13||k==51||blueConcrete;
-    bool paved=masonry||k==50;
     bool woodSurface=k==15||k==48;
     bool glassSurface=k==37||k==44||k==60;
     vec2 warp=weather.rg-.5;
@@ -118,7 +120,12 @@
         float mark=0.;
         if(westbound){
           const float feet[8]=float[8](176.8,164.15,151.1,137.7,123.9,109.6,94.8,79.5);
-          for(int i=0;i<8;i++)mark=max(mark,1.-smoothstep(.047,.081+fwidth(P.x),abs(P.x-feet[i])));
+          float width=.081+fwidth(P.x);
+          #pragma unroll_loop_start
+          for(int i=0;i<8;i++){
+            mark=max(mark,1.-smoothstep(.047,width,abs(P.x-feet[i])));
+          }
+          #pragma unroll_loop_end
           mark*=step(abs(across),1.78);
         }else if(P.x<10.){
           mark=max(1.-smoothstep(.04,.09,abs(P.z+19.92)),joint(P.z*.5,.047)*step(1.8,abs(across)));

@@ -4,18 +4,32 @@ import {makeNoise} from './geometry.js';
 import {bakeLight} from './lighting.js';
 import {packTiles} from './nearby.js';
 
-// Use the same index ranges and bounding spheres as nearby tiles, without
-// reordering the original batch. A water-only item adds no fixture indices.
-function fixtureRanges(geometry,starts){
+// Preserve index order within each mesh, including the campus regions.
+// Runs on the pier follow individual objects. Elsewhere the scenery also
+// contains large procedural batches, split every 192 triangles.
+const chunkSize=192*3;
+function fixtureRanges(raw,id,starts,region){
   const box=new Box3(),sphere=new Sphere(),point=new Vector3(),ranges=[];
-  const indices=geometry.index.array,position=geometry.attributes.position;
-  for(const [i,start] of starts.entries()){
-    const end=starts[i+1]??indices.length;
+  const {index,attributes}=raw;
+  const array=key=>attributes.find(([name])=>name===key)[1];
+  const position=array('position'),tone=array('tone'),uv=array('uv');
+  const first=region?.start??0,limit=first+(region?.count??index.length);
+  const rotor=id==='nap'?31:id==='summer'?45:-1;
+  let start=first;
+  for(let i=1;start<limit;i++){
+    const end=starts?(starts[i]??limit):Math.min(start+chunkSize,limit);
     if(start===end)continue;
     box.makeEmpty();
-    for(let j=start;j<end;j++)box.expandByPoint(point.fromBufferAttribute(position,indices[j]));
+    let padding=starts ? .01 : 1;
+    for(let j=start;j<end;j++){
+      const v=index[j];
+      box.expandByPoint(point.fromArray(position,v*3));
+      // The vertex shader can swing a rotor to the opposite side of its pivot.
+      if(tone[v*4+3]===rotor)padding=Math.max(padding,2*Math.hypot(uv[v*2],uv[v*2+1]));
+    }
     box.getBoundingSphere(sphere);
-    ranges.push({start,count:end-start,center:sphere.center.toArray(),radius:sphere.radius+.01});
+    ranges.push({start:start-first,count:end-start,center:sphere.center.toArray(),radius:sphere.radius+padding});
+    start=end;
   }
   return ranges;
 }
@@ -37,7 +51,13 @@ export async function bakeScene({map,layouts,noise,near},progress,local=false){
     // sharing the same buffers for the shortest draw distance.
     if(id==='nap'&&name==='Fixtures')packTiles(raw,3);
     else if(near)packTiles(raw);
-    if(batch.itemStarts)raw.fixtureRanges=raw.tiles??fixtureRanges(g,batch.itemStarts);
+    if(raw.regions){
+      for(const region of raw.regions){
+        if(region.count>2*chunkSize)region.fixtureRanges=fixtureRanges(raw,id,null,region);
+      }
+    }else if(batch.itemStarts||name==='Fixtures'&&(id==='summer'||id==='mall')){
+      raw.fixtureRanges=raw.tiles??fixtureRanges(raw,id,batch.itemStarts);
+    }
     for(const [,array] of raw.attributes)keep(array);
     keep(raw.index);
     return raw;

@@ -413,9 +413,13 @@ export class View {
       const {solids,meshes}=l;
       for(const mesh of solids.children)mesh.geometry.dispose();
       solids.clear();
-      const add=raw=>{
+      const add=(raw,ranges)=>{
         const mesh=meshFrom(raw,raw.name==='Signage'?this.signMaterial:this.surface);
         solids.add(mesh);
+        if(ranges){
+          if(this.fixtureCulling)this.fixtureCulling.add(mesh.geometry,ranges);
+          else this.fixtureCulling=new FixtureCulling(mesh.geometry,ranges);
+        }
         return mesh;
       };
       if(near){
@@ -425,11 +429,8 @@ export class View {
       }else{
         l.nearby=null;
         for(const raw of meshes){
-          if(raw.regions)for(const region of raw.regions)add(tileGeometry(raw,region));
-          else{
-            const mesh=add(raw);
-            if(raw.fixtureRanges)this.fixtureCulling=new FixtureCulling(mesh.geometry,raw.fixtureRanges);
-          }
+          if(raw.regions)for(const region of raw.regions)add(tileGeometry(raw,region),region.fixtureRanges);
+          else add(raw,raw.fixtureRanges);
         }
       }
       if(this.un.irradiance.value){
@@ -600,8 +601,9 @@ export class View {
       }
     }
     this.roofCat?.update(p,cam,home,amt,p.foundCats?.has(this.mapId),t);
-    if(this.water&&this.level>=0)this.reflect(chapter.waterline??(cam.position.z< -220?2.22:-.14));
-    if(chapter.id==='mall'){
+    let reflectionPlane;
+    if(this.water&&this.level>=0)reflectionPlane=chapter.waterline??(cam.position.z< -220?2.22:-.14);
+    else if(chapter.id==='mall'){
       // Hold the last landing's reflection plane through a jump. The
       // escalators themselves have a ribbed finish, not a flat mirror.
       const y=Math.abs(p.floor-p.y)<5?p.floor:p.y;
@@ -609,9 +611,11 @@ export class View {
       un.mirrorFloor.value=-1000;
       if(this.level>0&&cam.position.y>plane+.04){
         un.mirrorFloor.value=plane;
-        this.reflect(plane);
+        reflectionPlane=plane;
       }
     }
+    if(reflectionPlane!==undefined)this.reflect(reflectionPlane);
+    else this.fixtureCulling?.update(cam);
     this.layouts[pass].nearby?.update(cam.position);
     this.toys?.(p,cam,t);
     this.ren.render(this.scene,cam);
