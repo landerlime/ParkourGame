@@ -95,6 +95,7 @@ export class SpeedLens {
   constructor(reduced=matchMedia('(prefers-reduced-motion: reduce)')){
     this.reduced=reduced;
     this.amount=0;
+    this.viewport=new THREE.Vector4();
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute([
       -1,-1,1, 1,-1,1, 1,1,1, -1,1,1,
@@ -181,9 +182,48 @@ export class SpeedLens {
     try{renderer.render(mesh,camera)}
     finally{renderer.autoClear=auto}
   }
+  copyEdges(renderer,w,h,band){
+    const gl=renderer.getContext(),{frame}=this.uniforms;
+    if(!frame.value||frame.value.image.width!==w||frame.value.image.height!==h){
+      this.capture?.dispose();
+      // Resolving MSAA requires identical colour formats. Three creates an
+      // RGBA8 canvas. Keep the original copy path for an RGB-only context.
+      if(gl.getContextAttributes()?.alpha){
+        this.capture=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false});
+        frame.value=this.capture.texture;
+      }else{
+        this.capture=frame.value=new THREE.FramebufferTexture(w,h);
+        frame.value.minFilter=frame.value.magFilter=THREE.LinearFilter;
+      }
+    }
+    if(frame.value.isFramebufferTexture)return renderer.copyFramebufferToTexture(frame.value);
+    // At rim r the inner edge is band*r pixels away. Since r*(2-r) <= 1,
+    // every tap moves inward at most .5*1.44*.83*band*r pixels.
+    const b=Math.ceil(band)+2; // guard for linear filtering and MSAA
+    const viewport=renderer.getCurrentViewport(this.viewport);
+    renderer.setRenderTarget(this.capture);
+    try{
+      // Read from the canvas and keep the source UVs. Returning to the
+      // canvas below restores both read and draw framebuffer bindings.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+      if(2*b>=Math.min(w,h))gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+      else{
+        gl.blitFramebuffer(0,0,w,b,0,0,w,b,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+        gl.blitFramebuffer(0,h-b,w,h,0,h-b,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+        gl.blitFramebuffer(0,b,b,h-b,0,b,b,h-b,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+        gl.blitFramebuffer(w-b,b,w,h-b,w-b,b,w,h-b,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+      }
+    }finally{
+      renderer.setRenderTarget(null);
+      // On fractional DPR, Three rounds the viewport on resize but floors
+      // it on return from a render target. Keep the scene and lens aligned.
+      if(viewport.z!==w||viewport.w!==h)renderer.setViewport(renderer.getViewport(viewport));
+    }
+  }
   draw(renderer,camera,p,dt,disabled){
-    if(disabled&&this.uniforms.frame.value){
-      this.uniforms.frame.value.dispose();
+    if(disabled&&this.capture){
+      this.capture.dispose();
+      this.capture=null;
       this.uniforms.frame.value=null;
     }
     if(disabled||this.reduced.matches||p.complete||p.respawning||p.started===false){
@@ -195,16 +235,11 @@ export class SpeedLens {
     this.amount+=(target-this.amount)*(1-Math.exp(-32*dt));
     if(this.amount<.002){this.amount=0;return}
     const {width:w,height:h}=renderer.domElement;
-    const {frame,inset,pull}=this.uniforms;
-    if(!frame.value||frame.value.image.width!==w||frame.value.image.height!==h){
-      frame.value?.dispose();
-      frame.value=new THREE.FramebufferTexture(w,h);
-      frame.value.minFilter=frame.value.magFilter=THREE.LinearFilter;
-    }
+    const {inset,pull}=this.uniforms;
     const band=Math.min(w,h)*reach/1000;
     inset.value.set(2*band/w,2*band/h);
     pull.value=.83*band/Math.max(w,h)*this.amount;
-    renderer.copyFramebufferToTexture(frame.value);
+    this.copyEdges(renderer,w,h,band);
     const auto=renderer.autoClear;
     renderer.autoClear=false;
     try{renderer.render(this.mesh,camera)}

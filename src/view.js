@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {isStatic,packTiles,tileGeometry,Nearby,fadeStart,fadeEnd,tileRange} from './nearby.js';
+import {mallReflectionRect} from './mall-reflection.js';
 import {FixtureCulling} from './fixture-culling.js';
 import {viewport} from './viewport.js';
 import { Body } from './body.js';
@@ -467,6 +468,14 @@ export class View {
     mirror.up.y*=-1;
     mirror.lookAt(dir.add(mirror.position));mirror.updateMatrixWorld();
     un.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    rt.scissorTest=chapter.id==='mall';
+    if(rt.scissorTest){
+      const rect=mallReflectionRect(cam,un.mirrorVP.value,elevation,w,h,rt.scissor);
+      if(!rect.z||!rect.w){
+        this.fixtureCulling?.update(cam);
+        return;
+      }
+    }
     this.fixtureCulling?.update(cam,un.mirrorVP.value);
     un.mirrorClip.value=elevation+(this.water?-.01:.012);un.reflection.value=null;
     if(this.water)this.water.visible=false;

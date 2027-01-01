@@ -2,6 +2,7 @@ import {afterPerfectHop} from './pace.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {LinearFilter,RGBAFormat,UnsignedByteType} from 'three';
 import {SpeedMeter} from '../src/speed-meter.js';
 import {layoutSpeedBlur,SpeedLens} from '../src/speed-blur.js';
 import {Runner,DT} from '../src/physics.js';
@@ -163,14 +164,51 @@ test('the four blur masks have repeatable rounded contours and leave the centre 
   }
 });
 
+function lensRenderer(lens,alpha=true){
+  const copies=[],disposed=[],frames=[];
+  let read=null,draw=null;
+  const gl={
+    READ_FRAMEBUFFER:1,COLOR_BUFFER_BIT:2,NEAREST:3,getContextAttributes:()=>({alpha}),
+    bindFramebuffer(target,buffer){assert.equal(target,gl.READ_FRAMEBUFFER);read=buffer},
+    blitFramebuffer(x,y,x1,y1,dx,dy,dx1,dy1,mask,filter){
+      assert.equal(read,null);
+      assert.equal(draw.texture,lens.uniforms.frame.value);
+      assert.deepEqual([dx,dy,dx1,dy1,mask,filter],[x,y,x1,y1,gl.COLOR_BUFFER_BIT,gl.NEAREST]);
+      copies.push([x,y,x1-x,y1-y]);
+    }
+  };
+  const onDispose=e=>disposed.push(e.target.texture??e.target);
+  const renderer={
+    autoClear:true,domElement:{width:1600,height:900},getContext:()=>gl,
+    getCurrentViewport(out){return out.set(0,0,this.domElement.width,this.domElement.height)},
+    setRenderTarget(target){
+      read=draw=target;
+      if(!target)return;
+      assert.equal(target.depthBuffer,false);
+      assert.equal(target.samples,0);
+      target.addEventListener('dispose',onDispose);
+    },
+    copyFramebufferToTexture(texture){
+      assert.ok(texture.isFramebufferTexture&&!alpha);
+      texture.addEventListener('dispose',onDispose);
+      copies.push([0,0,texture.image.width,texture.image.height]);
+    },
+    render(mesh){
+      assert.equal(this.autoClear,false);assert.equal(mesh,lens.mesh);
+      assert.equal(read,null);assert.equal(draw,null);
+      const t=lens.uniforms.frame.value;
+      assert.deepEqual([t.image.width,t.image.height],[this.domElement.width,this.domElement.height]);
+      assert.deepEqual([t.format,t.type,t.minFilter,t.magFilter],[RGBAFormat,UnsignedByteType,LinearFilter,LinearFilter]);
+      frames.push(t);
+    }
+  };
+  return {renderer,gl,copies,disposed,frames,restored:()=>read===null&&draw===null};
+}
+
 test('scenery stretches from 1800 cm/s within the outer 13% of the short side and skips idle frames',()=>{
   const reduced={matches:false},lens=new SpeedLens(reduced);
-  const p={speed:17.99},frames=[];
-  const renderer={
-    autoClear:true,domElement:{width:1600,height:900},
-    copyFramebufferToTexture(t){frames.push(t)},
-    render(mesh){assert.equal(this.autoClear,false);assert.equal(mesh,lens.mesh)}
-  };
+  const p={speed:17.99};
+  const {renderer,frames,disposed,copies}=lensRenderer(lens);
   const draw=(disabled=false)=>lens.draw(renderer,null,p,.3,disabled);
   draw();
   assert.equal(frames.length,0);
@@ -188,11 +226,13 @@ test('scenery stretches from 1800 cm/s within the outer 13% of the short side an
   renderer.domElement={width:900,height:1600};
   draw();
   assert.notEqual(frames[2],frames[0]);
+  assert.deepEqual(disposed,[frames[0]]);
   assert.equal(inset.value.x*450,117);
   assert.equal(inset.value.y*800,117);
   lens.draw(renderer,null,p,1/120,true);
   assert.equal(lens.amount,0);
   assert.equal(lens.uniforms.frame.value,null);
+  assert.deepEqual(disposed,[frames[0],frames[2]]);
   assert.equal(frames.length,3);
   p.speed=17.99;
   draw();
@@ -201,6 +241,52 @@ test('scenery stretches from 1800 cm/s within the outer 13% of the short side an
   reduced.matches=true;
   draw();
   assert.equal(frames.length,3);
+  assert.equal(copies.length,12);
+});
+
+test('lens copies the complete sampling band once, with filtering margin and a clear centre',()=>{
+  const lens=new SpeedLens({matches:false});
+  const {renderer,copies}=lensRenderer(lens);
+  for(const [w,h] of [[2622,1206],[625,1359],[901,901],[2,3]]){
+    copies.length=0;
+    renderer.domElement={width:w,height:h};
+    lens.draw(renderer,null,{speed:25},1,false);
+    const b=Math.ceil(Math.min(w,h)*.13)+2;
+    if(2*b>=Math.min(w,h))assert.deepEqual(copies,[[0,0,w,h]]);
+    else{
+      assert.deepEqual(copies,[[0,0,w,b],[0,h-b,w,b],[0,b,b,h-2*b],[w-b,b,b,h-2*b]]);
+      assert.ok(copies.reduce((sum,[,,x,y])=>sum+x*y,0)<w*h*.5);
+    }
+  }
+});
+
+test('switching to the lens preserves a viewport rounded up by a fractional pixel ratio',()=>{
+  const lens=new SpeedLens({matches:false});
+  const {renderer}=lensRenderer(lens);
+  renderer.domElement={width:914,height:1989};
+  renderer.getCurrentViewport=out=>out.set(0,0,915,1989);
+  renderer.getViewport=out=>out.set(0,0,402,874);
+  let restored;
+  renderer.setViewport=rect=>{restored=rect.toArray()};
+  lens.draw(renderer,null,{speed:25},1,false);
+  assert.deepEqual(restored,[0,0,402,874]);
+});
+
+test('interrupted lens blits restore the canvas for drawing and reading',()=>{
+  const lens=new SpeedLens({matches:false});
+  const {renderer,gl,restored}=lensRenderer(lens);
+  gl.blitFramebuffer=()=>{throw Error('interrupted')};
+  assert.throws(()=>lens.draw(renderer,null,{speed:25},1,false),/interrupted/);
+  assert.ok(restored()&&renderer.autoClear);
+});
+
+test('RGB-only canvases keep the original frame copy and filtering',()=>{
+  const lens=new SpeedLens({matches:false});
+  const {renderer,copies,disposed,frames}=lensRenderer(lens,false);
+  lens.draw(renderer,null,{speed:25},1,false);
+  assert.deepEqual(copies,[[0,0,1600,900]]);
+  lens.draw(renderer,null,{speed:25},1,true);
+  assert.deepEqual(disposed,frames);
 });
 
 test('2300 cm/s sustains the vibrating outline without rewards and freezes with play time',()=>{
