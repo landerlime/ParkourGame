@@ -1,6 +1,23 @@
 import * as THREE from 'three';
 import {random} from './geometry.js';
 
+// First day of the first lunar month, as Gregorian MDD for 2000–2100.
+// https://www.hko.gov.hk/sc/gts/time/conversion.htm
+// Some Intl Chinese calendars put the 2027 and 2030 holidays a day off.
+const lunarNewYear=[
+  205,124,212,201,122,209,129,218,207,126, // 2000–2009
+  214,203,123,210,131,219,208,128,216,205, // 2010–2019
+  125,212,201,122,210,129,217,206,126,213, // 2020–2029
+  203,123,211,131,219,208,128,215,204,124, // 2030–2039
+  212,201,122,210,130,217,206,126,214,202, // 2040–2049
+  123,211,201,219,208,128,215,204,124,212, // 2050–2059
+  202,121,209,129,217,205,126,214,203,123, // 2060–2069
+  211,131,219,207,127,215,205,124,212,202, // 2070–2079
+  122,209,129,217,206,126,214,203,124,210, // 2080–2089
+  130,218,207,127,215,205,125,212,201,121, // 2090–2099
+  209 // 2100
+];
+
 // Use the device's civil day, including a tab left open over New Year's Eve.
 // A sleeping WebView may defer its midnight timer until it is visible again.
 export function watchNewYear(change){
@@ -8,7 +25,8 @@ export function watchNewYear(change){
   function check(){
     clearTimeout(timer);
     const now=new Date();
-    const enabled=now.getMonth()===0&&now.getDate()===1;
+    const monthDay=(now.getMonth()+1)*100+now.getDate();
+    const enabled=monthDay===101||monthDay===lunarNewYear[now.getFullYear()-2000];
     const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
     timer=setTimeout(check,midnight-now);
     if(enabled===active)return;

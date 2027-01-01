@@ -31,6 +31,34 @@ test('New Year starts and ends at local midnight while the game stays open',t=>{
   assert.deepEqual(changes,[true,false]);
 });
 
+test('Lunar New Year starts at local midnight and ends at the start of day two',t=>{
+  const {changes}=calendar(t,new Date(2027,1,5,23,59,59,999));
+  assert.deepEqual(changes,[]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(changes,[true]);
+  document.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.tick(new Date(2027,1,7)-Date.now()-1);
+  assert.deepEqual(changes,[true]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(changes,[true,false]);
+});
+
+test('resuming tracks the lunar date each year, including January and February starts',t=>{
+  const {changes}=calendar(t,new Date(2028,0,26,12));
+  assert.deepEqual(changes,[true]);
+  const resume=date=>{
+    t.mock.timers.setTime(+date);
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pageshow'));
+  };
+  resume(new Date(2028,1,6));
+  resume(new Date(2030,1,2,23,59));
+  assert.deepEqual(changes,[true,false]);
+  resume(new Date(2030,1,3,7));
+  resume(new Date(2030,1,4));
+  assert.deepEqual(changes,[true,false,true,false]);
+});
+
 test('opening on January 1 and resuming across years never doubles the effect',t=>{
   const {changes,stop}=calendar(t,new Date(2028,0,1,23,59));
   assert.deepEqual(changes,[true]);
