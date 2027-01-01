@@ -249,7 +249,7 @@ export class View {
     this.ren.autoClear=true;
     this.ren.info.autoReset=false;
     this.scene=new THREE.Scene();
-    this.cam=new THREE.PerspectiveCamera(60,1,.054,1850);
+    this.cam=new THREE.PerspectiveCamera(60,1,.054);
     this.cam.rotation.order='YXZ';
     const un=this.un={time:{value:0},grain:{value:noiseTexture(noise)},rain:{value:0},quality:{value:1},
       nearFog:{value:new THREE.Vector2(fadeStart,fadeEnd)},
@@ -404,7 +404,6 @@ export class View {
     this.sun?.dispose();this.mirrorTarget?.dispose();
     this.sun=this.mirrorTarget=null;
     this.un.castMap.value=this.un.reflection.value=null;
-    this.cam.far=near?tileRange:1850;
     if(this.weather){
       const g=this.weather.geometry;
       g.setDrawRange(0,near?Math.ceil(g.attributes.position.count/3):Infinity);
@@ -501,6 +500,8 @@ export class View {
   quality(level){
     const changed=(level<0)!==(this.level<0);
     this.level=level;this.un.quality.value=level;
+    // Changing the far plane doesn't require rebuilding the static meshes.
+    this.cam.far=level<0?tileRange:level===0?1200:1850;
     this.fireworks?.quality(level);
     if(changed&&this.world)this.setRange(this.cam.position);
     this.resize();
