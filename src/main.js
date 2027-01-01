@@ -82,6 +82,9 @@ const page={
     updateShortcuts(keys);
     return storage.save('keybindings',keys);
   },
+  savePad(){
+    return storage.save('gamepad',this.controls.pad.settings);
+  },
   ranks:new ToyRanks(playtest?{}:window),
   localTimes(){
     const times={};
@@ -265,10 +268,19 @@ const page={
     if(show)say(text,4200);
     else if($('notice').textContent===text)say('');
   },
+  padHint(){
+    const {pad}=this.controls;
+    if(this.hintedSprint||pad.settings.autoSprint)return;
+    this.hintedSprint=true;
+    say('移动时按下 '+pad.key('sprint')+' 冲刺，按住 '+pad.key('slide')+' 滑铲',3200);
+  },
   setTouch(){
-    const show=this.controls.touch&&this.mode==='run';
-    this.controls.gyro.sync(this.controls.touch&&this.playable());
-    $('touch').hidden=!show;document.body.classList.toggle('touching',show);
+    const {touch,usingPad,pad}=this.controls;
+    const show=touch&&!usingPad&&this.mode==='run';
+    this.controls.gyro.sync(touch&&!usingPad&&this.playable());
+    $('touch').hidden=!show;document.body.classList.toggle('touching',touch&&this.mode==='run');
+    document.body.classList.toggle('usingPad',usingPad);
+    updateShortcuts(this.bindings,usingPad?pad:null);
     this.layout.mount(this.modal==='layout'?$('layoutArea'):show&&!this.modal?$('touch'):null);
   },
   showSelection(map,best){
@@ -387,6 +399,7 @@ const page={
     this.view.blend=0;this.view.body.reset();
     this.foley.unlock();
     this.controls.clear();this.sync();say('');
+    if(this.controls.usingPad)this.padHint();
     if(home&&settings.motion)$('flash').animate?.([{opacity:.9},{opacity:0}],{duration:460,easing:'ease-out'});
     this.controls.lock();
     this.resetClock();
@@ -525,6 +538,7 @@ const page={
     this.foley.mix(p,settings.muted?0:settings.volume,active,rainAmount(p.z,p.x),exposure,this.view.un.time.value+dt);
   },
   frame(now){
+    if(!this.loading)this.controls.pollPad(now);
     if(this.loading){
       requestAnimationFrame(t=>this.frame(t));
       return;
@@ -595,7 +609,7 @@ const page={
     this.equip();
     this.player=new Runner((e,n)=>this.event(e,n));
     this.player.setClimbAngles(settings);
-    this.controls=new Controls(this);
+    this.controls=new Controls(this,storage.read('gamepad'));
     updateShortcuts(this.bindings);
     bindReplayControls(this);
     $('watchBest').onclick=()=>this.watchBest();

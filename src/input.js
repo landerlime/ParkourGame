@@ -6,6 +6,8 @@ import {TouchMovement} from './touch-movement.js';
 import {TouchLook} from './touch-look.js';
 import {GyroLook} from './gyro-look.js';
 import {defaultBindings} from './key-bindings.js';
+import {GamepadInput} from './gamepad.js';
+import {padMenu} from './gamepad-menu.js';
 const $=id=>document.getElementById(id);
 const coarse=()=>matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>1&&matchMedia('(hover: none)').matches;
 const pads=['jump','slide','leftJump'];
@@ -31,22 +33,28 @@ function validLockedMove(e){
 }
 
 export class Controls {
-  constructor(page){
+  constructor(page,padSettings){
     this.page=page;
     this.canvas=$('world');
     this.keys=new Set();
     this.pointers={jump:new Set(),slide:new Set(),leftJump:new Set()};
     this.stick=new TouchMovement();
+    this.pad=new GamepadInput(padSettings);
+    this.usingPad=false;
     this.touchLook=new TouchLook();
     this.gyro=new GyroLook(window,status=>page.gyroChanged(status),
       (yaw,pitch)=>this.gyroTurn(yaw,pitch),page.settings.gyro);
     this.touch=coarse();
     this.clear();
-    document.addEventListener('keydown',e=>this.down(e));
+    document.addEventListener('keydown',e=>{
+      if(this.usingPad&&!e.repeat)this.usePad(false);
+      this.down(e);
+    });
     document.addEventListener('keyup',e=>this.keys.delete(e.code));
     // A desktop WebView may advertise a coarse pointer. Use the actual
     // mouse press before the start/resume click tries to lock the canvas.
     document.addEventListener('pointerdown',e=>{
+      if(this.usingPad)this.usePad(false);
       if(this.touch&&e.pointerType==='mouse'&&e.button===0&&
          (e.target===this.canvas||!this.page.playable())&&this.aimId===null&&this.moveId===null){
         this.touch=false;
@@ -80,7 +88,9 @@ export class Controls {
       });
       $(id).addEventListener('contextmenu',e=>e.preventDefault());
     }
-    window.addEventListener('blur',()=>this.sleep());
+    window.addEventListener('blur',()=>{this.blurred=true;this.sleep()});
+    window.addEventListener('focus',()=>{this.blurred=false;this.pad.nextScan=0});
+    window.addEventListener('gamepadconnected',()=>{this.pad.nextScan=0});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.sleep()});
   }
   pressPad(id,e){
@@ -132,7 +142,54 @@ export class Controls {
   // Keyboard and fingers share one press edge until the last release.
   pressed(id){
     if(this.pointers[id].size||id==='jump'&&this.pointers.leftJump?.size)return true;
-    return this.keys.has(this.bindings[id]);
+    return this.keys.has(this.bindings[id])||!!this.pad?.[id];
+  }
+  usePad(active){
+    if(this.usingPad===active)return;
+    this.usingPad=active;
+    if(active){
+      this.endLockAttempt();
+      if(this.lockHinted)this.page.mouseLockHint(false);
+      this.lockHinted=false;
+      if(this.touch){
+        this.stick.clear();this.resetStick();this.renderLock();
+        this.moveId=null;
+      }
+    }
+    this.page.setTouch();
+    if(active&&this.page.playable())this.page.padHint();
+  }
+  pollPad(now,host=navigator){
+    if(document.hidden||this.blurred)return;
+    const {pad,page}=this,connected=pad.index>=0;
+    if(!pad.poll(now,host)){
+      this.padMoving=false;
+      if(connected&&this.usingPad){
+        this.usePad(false);
+        if(page.playable()||page.replay)page.pause();
+      }
+      page.padEditor?.update(now);
+      return;
+    }
+    const moving=!!(pad.move.x||pad.move.y||pad.look.x||pad.look.y);
+    if(pad.edge>=0||moving&&!this.padMoving)this.usePad(true);
+    this.padMoving=moving;
+    if(page.padEditor?.update(now)){
+      pad.waitForCenter=true;
+      return;
+    }
+    if(!page.playable()){
+      // Let players test both dead zones without moving the focused setting.
+      const dir=pad.navigation(now,!page.padEditor);
+      if(pad.edge>=0||dir)padMenu(page,pad,dir);
+      return;
+    }
+    if(page.frozen)return;
+    const jump=this.pressed('jump'),slide=this.pressed('slide');
+    const action=pad.run(now);
+    if(!jump&&pad.jump)this.jump=true;
+    if(!slide&&pad.slide)this.slide=true;
+    if(action)page[action]();
   }
   sleep(){
     this.clear();
@@ -198,7 +255,7 @@ export class Controls {
   }
   lock() {
     this.canvas.focus({preventScroll:true});
-    if(this.touch || document.pointerLockElement===this.canvas)return;
+    if(this.touch||this.usingPad||document.pointerLockElement===this.canvas)return;
     this.endLockAttempt();
     if(!this.canvas.requestPointerLock){this.fallback();return}
     // Some embedded clients silently ignore the request. Never retry
@@ -222,11 +279,12 @@ export class Controls {
   }
   fallback(){
     this.endLockAttempt();
-    if(this.lockHinted||this.touch||!this.page.playable()||document.pointerLockElement===this.canvas)return;
+    if(this.lockHinted||this.touch||this.usingPad||!this.page.playable()||document.pointerLockElement===this.canvas)return;
     this.lockHinted=true;
     this.page.mouseLockHint(true);
   }
   clear(){
+    this.pad?.clear();
     this.gyro.reset();
     this.keys.clear();
     for(const id of pads){this.pointers[id].clear();$(id).classList.remove('down')}
@@ -392,24 +450,30 @@ export class Controls {
     }
     const has=k=>this.keys.has(k);
     const b=this.bindings;
+    const pad=this.pad,p=this.page.player;
     const turn=+has(b.turnRight) - +has(b.turnLeft);
-    this.page.player.yaw+=turn*2.13*DT;
+    p.yaw+=(turn*2.13+(pad?.yaw||0))*DT;
+    if(pad?.yaw||pad?.pitch){
+      p.pitch=clamp(p.pitch+pad.pitch*DT,-1.527,1.527);
+      if(p.wall)checkWallLook(p.wall,p.yaw,p.pitch);
+    }
     const lateral=+has(b.right)- +has(b.left);
-    const strafe=clamp(this.strafe+lateral,-1,1);
+    const strafe=clamp(this.strafe+lateral+(pad?.strafe||0),-1,1);
     const ahead=has(b.forward)||has(b.forwardAlt);
     const back=has(b.back)||has(b.backAlt);
     // Hold the final slide step through takeoff so slide-jump physics apply.
-    const p=this.page.player;
     const crouch=this.pressed('slide')||!!this.slide||!!(this.slideJump&&p.slide);
-    // A keyboard on a touch-capable device still uses the desktop rules.
-    const smartWall=this.touch&&!lateral&&!ahead&&!back&&this.page.settings.touchWallMode!=='classic';
+    // Physical inputs use the same wall rules on phones and desktops.
+    const analog=!!(pad?.forward||pad?.strafe);
+    const smartWall=this.touch&&!analog&&!lateral&&!ahead&&!back&&this.page.settings.touchWallMode!=='classic';
     const f=this.touch?this.stick.step(DT,p,this.page.settings.autoRun,crouch,back,smartWall):this.forward;
     if(this.touch)this.renderLock();
-    const forward=clamp(f+(+ahead- +back),-1,1);
+    const forward=clamp(f+(+ahead- +back)+(pad?.forward||0),-1,1);
     // If the entire sweep arrived between ticks, give a valid ground slide
     // its own step. Separate jump and crouch fingers still use normal priority.
     const slideFirst=!!(this.slideJump&&this.slide&&!p.slide&&p.ground&&forward>0&&p.speed>=tune.ground-1e-6);
-    const data={forward,strafe,walk:has(b.walk),focus:this.focus,
+    const walk=has(b.walk)||analog&&pad.walk&&!ahead&&!back&&!lateral&&!f&&!this.strafe;
+    const data={forward,strafe,walk,focus:this.focus||!!pad?.focus,
       align:this.page.settings.wallAlign,disableClimbJump:this.page.settings.disableClimbJump,
       jump:this.jump&&!slideFirst,hold:this.pressed('jump'),slide:this.slide,
       // A tap that starts and ends between physics samples still gets one step.

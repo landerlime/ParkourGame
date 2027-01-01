@@ -5,7 +5,7 @@ import {showRanks,showResultRanks} from './rank-view.js';
 import {clockIcon} from './unlock-view.js';
 import {layoutEditor} from './touch-layout.js';
 import {keyLabel} from './key-bindings.js';
-import {keyEditor,bindKeyEditor} from './key-editor.js';
+import {inputTabs,bindInputTabs} from './gamepad-editor.js';
 import {bindClimbSettings} from './climb-settings.js';
 import {moveModes} from './touch-movement.js';
 import {canEquip,skinNames} from './skins.js';
@@ -94,11 +94,10 @@ const touchGuide=({touchMoveMode,touchWallMode,gyro,disableClimbJump})=>`<dl cla
   <dt>回到检查点</dt><dd>保留进度，继续计时</dd>
   <dt>重开</dt><dd>从关卡起点重新开始</dd>
 </dl><p class="note">可以在游戏设置里开启自动奔跑或左手跳跃键。</p>
-<div class="touchOptions"><button data-do="layout">自定义触屏按键<span>位置 · 大小 · 透明度</span></button></div>
-<details class="externalKeys"><summary>外接键盘</summary>${keyEditor}</details>`;
-export function updateShortcuts(bindings){
+<div class="touchOptions"><button data-do="layout">自定义触屏按键<span>位置 · 大小 · 透明度</span></button></div>`;
+export function updateShortcuts(bindings,pad){
   for(const id of ['checkpoint','restart']){
-    const el=$(id),code=bindings[id],label=keyLabel(code);
+    const el=$(id),code=bindings[id],label=pad?(id==='restart'?'长按 ':'')+pad.key(id):keyLabel(code);
     el.querySelector('kbd').textContent='('+label+')';
     el.title=el.getAttribute('aria-label')+' '+label;
     el.setAttribute('aria-keyshortcuts',code.replace(/^(Key|Digit)/,'').replace(/^(Control|Shift)(Left|Right)$/,'$1'));
@@ -135,6 +134,7 @@ export function bindHomeQuality(page){
 export function displayModal(page,type){
   const s=page.settings,p=page.player;
   page.refreshRanks=null;
+  page.padEditor=null;
   let content='',title='';
   if(type==='options'){
     title='游戏设置';
@@ -156,9 +156,10 @@ export function displayModal(page,type){
   } else if(type==='layout'){
     title='按键布局';content=layoutEditor;
   } else if(type==='help'){
-    title='操作按键';content=page.controls.touch?touchGuide(s):keyEditor;
+    title='操作按键';content=inputTabs(page.controls.touch?touchGuide(s):null);
   } else if(type==='pause'){
-    const shortcut=id=>page.controls.touch?'':keyLabel(page.bindings[id]);
+    const shortcut=id=>page.controls.usingPad?(id==='restart'?'长按 ':'')+page.controls.pad.key(id):
+      page.controls.touch?'':keyLabel(page.bindings[id]);
     title='已暂停';
     if(chapter.stages){
       const name=chapter.stages[p.cp].name;
@@ -230,8 +231,7 @@ export function displayModal(page,type){
     bindClimbSettings($('climbSetting'),page);
   }
   if(type==='help'){
-    bindKeyEditor($('content'),page);
-    $('close').focus({preventScroll:true});
+    bindInputTabs($('content'),page);
   }
   else $('dialog').querySelector('.primary')?.focus({preventScroll:true});
 }
@@ -295,7 +295,8 @@ export function hud(page,p=page.player,dt=0){
   const hint=$('catJumpHint'),hideHint=!p.fromCatPier||!p.ground||p.respawning>0;
   if(hint.hidden!==hideHint)hint.hidden=hideHint;
   if(!hideHint){
-    const key=$('catJumpKey'),label=page.controls.touch?'跳跃':keyLabel(page.bindings.jump);
+    const key=$('catJumpKey'),label=page.controls.usingPad?page.controls.pad.key('jump'):
+      page.controls.touch?'跳跃':keyLabel(page.bindings.jump);
     if(key.textContent!==label)key.textContent=label;
   }
   const crosshair=$('crosshair');

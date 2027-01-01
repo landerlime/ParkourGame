@@ -198,9 +198,8 @@ body:not(.touching) #pauseBtn,.touching #pauseBtnWrap kbd{display:none}
 .keyRow button:is(:hover,:focus-visible){border-color:#edce89;background:#ebd69d20}
 .keyRow button[aria-pressed=true]{color:var(--ink);background:#f4d79b;border-color:#f4d79b}
 .keyEditor .actionRow{margin-top:.5em}
-.externalKeys summary{cursor:pointer;padding:.7em 0;color:#f4d79b}
-#overlay[data-type=help] #dialog:has(.touchGuide){max-width:460px}
-.externalKeys .keyColumns{grid-template-columns:1fr}
+.usingPad :is(button,input,select):focus{outline:2px solid #f4d79b;outline-offset:1px}
+#overlay[data-type=help] #dialog:has(#panel-touch:not([hidden])){max-width:460px}
 @media(max-width:620px){
   .keyColumns{grid-template-columns:1fr}
   #overlay[data-type=help] #dialog{max-width:460px}
