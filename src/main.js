@@ -268,12 +268,6 @@ const page={
     if(show)say(text,4200);
     else if($('notice').textContent===text)say('');
   },
-  padHint(){
-    const {pad}=this.controls;
-    if(this.hintedSprint||pad.settings.autoSprint)return;
-    this.hintedSprint=true;
-    say('移动时按下 '+pad.key('sprint')+' 冲刺，按住 '+pad.key('slide')+' 滑铲',3200);
-  },
   setTouch(){
     const {touch,usingPad,pad}=this.controls;
     const show=touch&&!usingPad&&this.mode==='run';
@@ -399,7 +393,6 @@ const page={
     this.view.blend=0;this.view.body.reset();
     this.foley.unlock();
     this.controls.clear();this.sync();say('');
-    if(this.controls.usingPad)this.padHint();
     if(home&&settings.motion)$('flash').animate?.([{opacity:.9},{opacity:0}],{duration:460,easing:'ease-out'});
     this.controls.lock();
     this.resetClock();

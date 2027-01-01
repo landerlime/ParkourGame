@@ -157,7 +157,6 @@ export class Controls {
       }
     }
     this.page.setTouch();
-    if(active&&this.page.playable())this.page.padHint();
   }
   pollPad(now,host=navigator){
     if(document.hidden||this.blurred)return;
@@ -445,6 +444,7 @@ export class Controls {
   read(){
     if(this.page.player.mount){
       this.jump=this.slide=this.slideJump=false;
+      this.pad?.stick.stop();
       if(this.touch){this.stick.stop();this.renderLock()}
       return {};
     }
@@ -458,27 +458,27 @@ export class Controls {
       if(p.wall)checkWallLook(p.wall,p.yaw,p.pitch);
     }
     const lateral=+has(b.right)- +has(b.left);
-    const strafe=clamp(this.strafe+lateral+(pad?.strafe||0),-1,1);
+    const gamepad=this.usingPad||!!(pad?.stick.forward||pad?.stick.strafe);
+    const stick=gamepad?pad.stick:this.touch?this.stick:null;
+    const strafe=clamp((stick?stick.strafe:this.strafe)+lateral,-1,1);
     const ahead=has(b.forward)||has(b.forwardAlt);
     const back=has(b.back)||has(b.backAlt);
     // Hold the final slide step through takeoff so slide-jump physics apply.
     const crouch=this.pressed('slide')||!!this.slide||!!(this.slideJump&&p.slide);
-    // Physical inputs use the same wall rules on phones and desktops.
-    const analog=!!(pad?.forward||pad?.strafe);
-    const smartWall=this.touch&&!analog&&!lateral&&!ahead&&!back&&this.page.settings.touchWallMode!=='classic';
-    const f=this.touch?this.stick.step(DT,p,this.page.settings.autoRun,crouch,back,smartWall):this.forward;
-    if(this.touch)this.renderLock();
-    const forward=clamp(f+(+ahead- +back)+(pad?.forward||0),-1,1);
+    // Both sticks share wall handling. Only a touch gesture can lock forward.
+    const smartWall=stick&&!lateral&&!ahead&&!back&&this.page.settings.touchWallMode!=='classic';
+    const f=stick?stick.step(DT,p,!gamepad&&this.page.settings.autoRun,crouch,back,smartWall):this.forward;
+    if(this.touch&&!gamepad)this.renderLock();
+    const forward=clamp(f+(+ahead- +back),-1,1);
     // If the entire sweep arrived between ticks, give a valid ground slide
     // its own step. Separate jump and crouch fingers still use normal priority.
     const slideFirst=!!(this.slideJump&&this.slide&&!p.slide&&p.ground&&forward>0&&p.speed>=tune.ground-1e-6);
-    const walk=has(b.walk)||analog&&pad.walk&&!ahead&&!back&&!lateral&&!f&&!this.strafe;
-    const data={forward,strafe,walk,focus:this.focus||!!pad?.focus,
+    const data={forward,strafe,walk:has(b.walk),focus:this.focus||!!pad?.focus,
       align:this.page.settings.wallAlign,disableClimbJump:this.page.settings.disableClimbJump,
       jump:this.jump&&!slideFirst,hold:this.pressed('jump'),slide:this.slide,
       // A tap that starts and ends between physics samples still gets one step.
       crouch};
-    if(smartWall)data.wallRun=this.stick.wallRun;
+    if(smartWall)data.wallRun=stick.wallRun;
     this.slide=false;
     this.jump=this.slideJump=slideFirst;
     return data;

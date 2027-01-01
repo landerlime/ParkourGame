@@ -57,11 +57,16 @@ export class TouchMovement {
     }
     const scale=Math.max(r,distance),side=dx/scale,ahead=-dy/scale;
     this.dx=side*r;this.dy=-ahead*r;
+    this.setAnalog(side,ahead);
+  }
+  // Physical sticks already have a calibrated radial dead zone. Share the
+  // forward response and straight-line assist without adding another one.
+  setAnalog(side,ahead,filtered=false){
     // Ease out of a narrow straight-ahead cone. Preserve diagonal angles
     // and full travel for pure sideways and backwards corrections.
-    const dead=Math.max(.135,ahead*.22);
+    const dead=Math.max(filtered?0:.135,ahead*.22);
     const lateral=Math.abs(side)<=dead?0:side*Math.min(1,(Math.abs(side)-dead)/.12);
-    const forward=Math.abs(ahead)<.1?0:ahead;
+    const forward=!filtered&&Math.abs(ahead)<.1?0:ahead;
     const divisor=Math.max(Math.hypot(lateral,forward),1-.3*Math.min(1,Math.max(0,forward/.7)));
     this.setAxes(forward/divisor,lateral/divisor);
   }

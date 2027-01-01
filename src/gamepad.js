@@ -1,9 +1,11 @@
+import {TouchMovement} from './touch-movement.js';
+
 // Standard Gamepad button indices. UI navigation stays fixed when a run binding changes.
 export const padActions={
-  jump:'跳跃',slide:'下蹲 / 滑铲',sprint:'冲刺',focus:'按住不抓墙',
+  jump:'跳跃',slide:'下蹲 / 滑铲',focus:'按住不抓墙',
   checkpoint:'回到检查点',restart:'长按重开',pause:'暂停 / 继续',mute:'切换静音'
 };
-const buttons={jump:0,slide:1,sprint:10,focus:6,checkpoint:2,restart:3,pause:9,mute:8};
+const buttons={jump:5,slide:4,focus:6,checkpoint:2,restart:3,pause:9,mute:8};
 const names=['A','B','X','Y','LB','RB','LT','RT','View','Menu','L3','R3','↑','↓','←','→'];
 const sony=['×','○','□','△','L1','R1','L2','R2','Share','Options'];
 const slots=Object.keys(buttons);
@@ -19,12 +21,21 @@ export function padSettings(saved){
     const n=saved?.[key];
     options[key]=Number.isInteger(n)&&n>=min&&n<=max&&(n-min)%step===0?n:value;
   }
-  for(const key of ['invert','swap','autoSprint'])options[key]=saved?.[key]===true;
+  for(const key of ['invert','swap'])options[key]=saved?.[key]===true;
   for(const key of slots){
     const n=saved?.bindings?.[key];
     if(valid(n))options.bindings[key]=n;
   }
   if(new Set(Object.values(options.bindings)).size!==slots.length)options.bindings={...buttons};
+  // Old profiles stored the entire layout even after a sensitivity change.
+  // Move only untouched face buttons, never displacing a custom shoulder binding.
+  if(saved?.bindings?.sprint!==undefined||saved?.autoSprint!==undefined){
+    for(const [key,old] of [['jump',0],['slide',1]]){
+      if(options.bindings[key]===old&&!Object.values(options.bindings).includes(buttons[key])){
+        options.bindings[key]=buttons[key];
+      }
+    }
+  }
   return options;
 }
 export function bindPad(bindings,slot,index){
@@ -51,6 +62,7 @@ export class GamepadInput{
     this.index=-1;
     this.status='waiting';
     this.move={};this.look={};
+    this.stick=new TouchMovement();
     this.down=new Uint8Array(32);
     this.edges=new Uint8Array(32);
     this.nextScan=0;
@@ -63,9 +75,10 @@ export class GamepadInput{
   }
   key(action){return this.label(this.settings.bindings[action])}
   clear(){
-    this.jump=this.slide=this.focus=this.sprinting=false;
+    this.jump=this.slide=this.focus=false;
     this.restartAt=null;
-    this.forward=this.strafe=this.yaw=this.pitch=0;
+    this.stick.clear();
+    this.yaw=this.pitch=0;
     this.waitForCenter=this.index>=0&&!!this.directionHeld();
   }
   disconnect(status){
@@ -119,11 +132,8 @@ export class GamepadInput{
   // Snapshot once per animation frame. Edges are consumed by Controls.read
   // on the next physics step, including frames with no simulation tick.
   run(now){
-    const {bindings:b,autoSprint,sensX,sensY,invert}=this.settings;
-    this.forward=-this.move.y||0;this.strafe=this.move.x;
-    if(this.edges[b.sprint])this.sprinting=true;
-    if(!this.forward&&!this.strafe&&!this.down[b.sprint])this.sprinting=false;
-    this.walk=!autoSprint&&!this.sprinting;
+    const {bindings:b,sensX,sensY,invert}=this.settings;
+    this.stick.setAnalog(this.move.x,-this.move.y||0,true);
     const speed=Math.PI/100;
     this.yaw=this.look.x*speed*sensX;
     this.pitch=this.look.y*speed*sensY*(invert?1:-1);

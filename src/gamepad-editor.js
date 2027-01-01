@@ -1,7 +1,7 @@
 import {padActions,padRanges,padSettings,bindPad} from './gamepad.js';
 import {keyEditor,bindKeyEditor} from './key-editor.js';
 
-const flags={autoSprint:'自动冲刺',invert:'反转纵向视角',swap:'交换左右摇杆'};
+const flags={invert:'反转纵向视角',swap:'交换左右摇杆'};
 const hint='选择键位后按下手柄新键。已占用的按键会自动交换。';
 const statusText={waiting:'请连接手柄并按任意键',blocked:'当前窗口限制了手柄读取',missing:'当前窗口没有手柄接口'};
 const dial=key=>`<div class="padDial">
@@ -134,8 +134,7 @@ function bindPadEditor(root,page){
       zone.setAttribute('r',31*(i?s.lookDead:s.moveDead)/100);
       label.textContent=(i!==+s.swap?'右':'左')+'摇杆';
     });
-    root.querySelector('#padTip').textContent=(s.autoSprint?'推满移动摇杆自动冲刺。':
-      '移动时按下 '+pad.key('sprint')+' 冲刺，摇杆回中后停止。')+'金圈内的偏移会被忽略。菜单用方向键选择，'+pad.label(0)+' 确认，'+pad.label(1)+' 返回。';
+    root.querySelector('#padTip').textContent='轻推摇杆微调，向前推满即可全速跑。金圈内的偏移会被忽略。菜单用方向键选择，'+pad.label(0)+' 确认，'+pad.label(1)+' 返回。';
   }
   function save(message){
     cancel(page.savePad()?message:'手柄设置已生效，当前环境无法保存到本机。');
