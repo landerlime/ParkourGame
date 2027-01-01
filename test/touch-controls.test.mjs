@@ -81,7 +81,7 @@ for(const rotated of [false,true]){
       }
       press('jump',2,746,288);
       const data=controls.read();
-      assert.ok(data.jump&&data.touchJump&&data.strafe===1&&data.forward===f);
+      assert.ok(data.jump&&data.hold&&data.strafe===1&&data.forward===f);
       release(2,746,288);
       send(f>0?'pointerup':'pointercancel',1,210,y);
       assert.equal(elements.stick.dataset.dir,'');
@@ -249,9 +249,31 @@ test('sideways touch never substitutes for forward input on a front climb',t=>{
   assert.equal(player.action,'climb');
 });
 
-for(const mode of ['smart','classic'])test(mode+' touch jumps keep the front grip during ascent and slip',t=>{
+for(const pad of ['jump','leftJump','Space'])for(const phase of ['climb','slip']){
+  test(pad+' pushes off by default during '+phase,t=>{
+    const {player,controls,events,steer,step,press,release}=nearWall(t,1,pad==='leftJump');
+    player.yaw=Math.PI/2;
+    if(pad==='Space'){
+      release(1,110,300);
+      controls.touch=false;
+      controls.keys.add('KeyW');
+    }else steer(0,1);
+    for(let i=0;i<2/DT&&player.action!==phase;i++)step();
+    assert.equal(player.action,phase);
+    if(pad==='Space')controls.down({code:pad,preventDefault(){}});
+    else {press(pad,2,746,288);release(2,746,288)}
+    step();
+    assert.equal(player.scramble,null);
+    assert.equal(player.vx,-tune.reboundSpeed);
+    assert.ok(player.vy>0);
+    assert.equal(events.filter(e=>e==='kick').length,1);
+  });
+}
+
+for(const mode of ['smart','classic'])test(mode+' disabled climb jumps keep the front grip during ascent and slip',t=>{
   const {player,controls,events,steer,step,press,release}=nearWall(t,1);
   controls.page.settings.touchWallMode=mode;
+  controls.page.settings.disableClimbJump=true;
   player.yaw=Math.PI/2;
   steer(0,1);step();
   const grip=player.scramble;
@@ -268,7 +290,16 @@ for(const mode of ['smart','classic'])test(mode+' touch jumps keep the front gri
     }
   }
   assert.ok(!events.includes('kick'));
-  // On the same device the physical space bar still kicks off the wall.
+  // An external keyboard uses the same preference. Re-enabling takes
+  // effect on a fresh press without replaying a blocked one.
+  controls.down({code:'Space',preventDefault(){}});
+  step();
+  assert.equal(player.scramble,grip);
+  assert.equal(player.buffer,0);
+  controls.page.settings.disableClimbJump=false;
+  step();
+  assert.equal(player.scramble,grip);
+  controls.keys.delete('Space');
   controls.down({code:'Space',preventDefault(){}});
   step();
   assert.equal(player.scramble,null);
@@ -276,8 +307,9 @@ for(const mode of ['smart','classic'])test(mode+' touch jumps keep the front gri
   assert.equal(events.filter(e=>e==='kick').length,1);
 });
 
-test('a front climb tap is consumed before turning, then a new tap can kick off the side',t=>{
-  const {player,events,steer,step,press,release}=nearWall(t,1);
+test('a blocked climb tap is consumed before turning, then a new tap can kick off the side',t=>{
+  const {player,controls,events,steer,step,press,release}=nearWall(t,1);
+  controls.page.settings.disableClimbJump=true;
   player.yaw=Math.PI/2;
   steer(0,1);step();
   assert.equal(player.action,'climb');
@@ -302,30 +334,42 @@ test('touch still gets 120 ms to kick after running off a wall',t=>{
   assert.ok(player.lostWall?.kicked&&player.vy>0);
 });
 
-test('a touch jump can start a ledge climb and another tap cannot interrupt the ascent',t=>{
-  const {player,events,step,press,release}=nearWall(t,1);
-  Object.assign(player,{yaw:Math.PI/2,y:34.5,vz:0});
-  for(let i=0;i<2;i++){
+for(const disabled of [false,true]){
+  test('the first tap grabs a ledge, the second follows disableClimbJump='+disabled,t=>{
+    const {player,controls,events,step,press,release}=nearWall(t,1);
+    controls.page.settings.disableClimbJump=disabled;
+    Object.assign(player,{yaw:Math.PI/2,y:34.5,vz:0});
     press('jump',2,746,288);step();release(2,746,288);
     assert.equal(player.action,'climb');
     assert.ok(player.vault?.tall);
-  }
-  for(let i=0;i<1/DT&&!player.ground;i++)step();
-  assert.ok(player.ground&&player.y===37);
-  assert.ok(!events.includes('kick'));
-});
+    press('jump',2,746,288);step();release(2,746,288);
+    if(!disabled){
+      assert.equal(player.vault,null);
+      assert.equal(player.vx,-tune.reboundSpeed);
+      assert.ok(events.includes('kick'));
+      return;
+    }
+    assert.equal(player.action,'climb');
+    for(let i=0;i<1/DT&&!player.ground;i++)step();
+    assert.ok(player.ground&&player.y===37);
+    assert.ok(!events.includes('kick'));
+  });
 
-test('a touch jump buffered just before frontal contact climbs instead of rebounding',t=>{
-  const {player,events,steer,step,press,release}=nearWall(t,1);
-  Object.assign(player,{x:-12.37,y:34,yaw:Math.PI/2,vx:tune.ground,vz:0,vy:5,
-    jumpAge:.1,groundLaunch:true,takeoff:.7,airLimit:tune.ground});
-  steer(0,1);
-  press('leftJump',2,92,140);release(2,92,140);step();
-  assert.ok(player.buffer>0&&!player.vault);
-  for(let i=0;i<8;i++)step();
-  assert.equal(player.action,'climb');
-  assert.ok(player.vault?.tall&&!events.includes('kick'));
-});
+  test('a tap buffered just before frontal contact follows disableClimbJump='+disabled,t=>{
+    const {player,controls,events,steer,step,press,release}=nearWall(t,1);
+    controls.page.settings.disableClimbJump=disabled;
+    Object.assign(player,{x:-12.37,y:34,yaw:Math.PI/2,vx:tune.ground,vz:0,vy:5,
+      jumpAge:.1,groundLaunch:true,takeoff:.7,airLimit:tune.ground});
+    steer(0,1);
+    press('leftJump',2,92,140);release(2,92,140);step();
+    assert.ok(player.buffer>0&&!player.vault);
+    for(let i=0;i<8;i++)step();
+    assert.equal(events.includes('kick'),!disabled);
+    assert.equal(player.action,disabled?'climb':'air');
+    if(disabled)assert.ok(player.vault?.tall);
+    else assert.ok(player.vx<0);
+  });
+}
 
 test('classic mode requires forward and keeps its original release window',t=>{
   const {controls,player,steer,step}=nearWall(t,1);

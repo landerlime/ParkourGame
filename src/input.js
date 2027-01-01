@@ -85,10 +85,7 @@ export class Controls {
   }
   pressPad(id,e){
     const action=id==='leftJump'?'jump':id;
-    if(!this.pressed(action)){
-      this[action]=true;
-      if(action==='jump')this.touchJump=true;
-    }
+    if(!this.pressed(action))this[action]=true;
     this.pointers[id].add(e.pointerId);
     $(id).classList.add('down');
     if(e.pointerType!=='touch'||id==='leftJump')return;
@@ -195,7 +192,7 @@ export class Controls {
     if(e.repeat)return;
     if(k===b.pause){this.page.pause();return}
     if(k===b.mute){this.page.mute();return}
-    if(k===b.jump&&!this.pressed('jump')){this.jump=true;this.touchJump=false}
+    if(k===b.jump&&!this.pressed('jump'))this.jump=true;
     if(k===b.slide&&!this.pressed('slide'))this.slide=true;
     this.keys.add(k);
   }
@@ -233,7 +230,7 @@ export class Controls {
     this.gyro.reset();
     this.keys.clear();
     for(const id of pads){this.pointers[id].clear();$(id).classList.remove('down')}
-    this.jump=this.touchJump=this.slide=this.slideJump=this.focus=false;
+    this.jump=this.slide=this.slideJump=this.focus=false;
     this.swipe=null;
     this.aimId=this.moveId=null;
     this.aimTouches?.clear();
@@ -389,7 +386,7 @@ export class Controls {
   }
   read(){
     if(this.page.player.mount){
-      this.jump=this.touchJump=this.slide=this.slideJump=false;
+      this.jump=this.slide=this.slideJump=false;
       if(this.touch){this.stick.stop();this.renderLock()}
       return {};
     }
@@ -412,15 +409,14 @@ export class Controls {
     // If the entire sweep arrived between ticks, give a valid ground slide
     // its own step. Separate jump and crouch fingers still use normal priority.
     const slideFirst=!!(this.slideJump&&this.slide&&!p.slide&&p.ground&&forward>0&&p.speed>=tune.ground-1e-6);
-    const data={forward,strafe,walk:has(b.walk),focus:this.focus,align:this.page.settings.wallAlign,
+    const data={forward,strafe,walk:has(b.walk),focus:this.focus,
+      align:this.page.settings.wallAlign,disableClimbJump:this.page.settings.disableClimbJump,
       jump:this.jump&&!slideFirst,hold:this.pressed('jump'),slide:this.slide,
       // A tap that starts and ends between physics samples still gets one step.
       crouch};
-    // A quick tap can end before read(), even on a device with a keyboard.
-    if(data.jump&&this.touchJump)data.touchJump=true;
     if(smartWall)data.wallRun=this.stick.wallRun;
     this.slide=false;
-    this.jump=this.touchJump=this.slideJump=slideFirst;
+    this.jump=this.slideJump=slideFirst;
     return data;
   }
 }

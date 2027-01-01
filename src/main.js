@@ -36,7 +36,7 @@ const storage={
   remove(k){try{localStorage.removeItem('skyrift-courts-03-'+k);return true}catch{return false}}
 };
 const defaults={fov:72,sens:1,motion:matchMedia('(prefers-reduced-motion: reduce)').matches?0:.75,
-  ...climbAngleDefaults,
+  ...climbAngleDefaults,disableClimbJump:false,
   touchMoveMode:'fixed',touchSensX:1,touchSensY:.75,touchAccel:true,touchWallMode:'smart',autoRun:false,leftJump:false,haptics:false,
   gyro:false,gyroSensX:1,gyroSensY:.75,
   crosshair:true,crosshairColor:'#ffffff',wallAlign:true,speedometer:true,skin:'default',speedBlur:true,

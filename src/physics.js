@@ -151,7 +151,7 @@ export class Runner {
     this.ground=true; this.floor=s.y; this.low=false;
     this.bump=this.strike=0;this.fallPeak=s.y;
     this.bonus=null;this.jumped=this.chainReady=false;
-    this.coyote=tune.coyote; this.buffer=this.assist=0;this.bufferedTouchJump=false;
+    this.coyote=tune.coyote; this.buffer=this.assist=0;
     this.slide=this.cool=this.queuedSlide=0;this.slidDown=this.slideJump=false;
     this.crouchHeld=this.slideUsed=false;
     this.wall=this.lostWall=this.releasedClimb=null;
@@ -801,7 +801,7 @@ export class Runner {
     }
     const tall=dy>tune.climbHeight;
     if(!grab&&(speed<.06||tall&&(this.wallLock>0||this.vy< -7.9||toward<.49)))return false;
-    if(!grab&&!short&&this.buffer>0&&!(tall&&this.bufferedTouchJump)&&
+    if(!grab&&!short&&this.buffer>0&&!(tall&&this.disableClimbJump)&&
        this.jumpAge>.08&&this.rebound<=0&&this.caught!==o){
       this.caught=o;this.pushOff(dx,dz);return true;
     }
@@ -1284,10 +1284,7 @@ export class Runner {
     if(!this.started && (Math.abs(f)+Math.abs(s)>.04||input.jump))this.started=true;
     if(this.started)this.advanceTime();
     this.buffer=input.jump?tune.buffer:Math.max(0,this.buffer-DT);
-    if(input.jump){
-      this.pressGrade=this.ground?1:0;
-      this.bufferedTouchJump=!!input.touchJump;
-    }
+    if(input.jump)this.pressGrade=this.ground?1:0;
     // Holding controls the slide. Only the reward needs a recent press.
     const pressed=input.crouch&&(input.slide||!this.crouchHeld);
     this.crouchHeld=!!input.crouch;
@@ -1303,6 +1300,7 @@ export class Runner {
     }
     this.assist=(input.jump||f>.15) ? .32 : Math.max(0,this.assist-DT);
     this.blockGrab=!!(input.focus||input.crouch&&!this.ground);
+    this.disableClimbJump=!!input.disableClimbJump;
     this.takeoff=Math.max(0,this.takeoff-DT);
     this.carry=Math.max(0,this.carry-DT);
     this.slide=input.crouch?Math.max(0,this.slide-DT):0;
@@ -1316,9 +1314,8 @@ export class Runner {
     const priorVault=this.vault;
     const x=this.aimX,z=this.aimZ;
     const climbing=this.scramble||(this.vault?.time<this.vault?.rising?this.vault:null);
-    // Consume a pad tap on the front grip before it can trigger a rebound
-    // or carry into a side run. Space keeps the regular push-off.
-    if(climbing&&this.bufferedTouchJump)this.buffer=0;
+    // Discard a blocked press before a turn can carry it into a side run.
+    if(climbing&&this.disableClimbJump)this.buffer=0;
     if(climbing&&f>0&&!this.blockGrab&&!this.buffer){
       const wall=this.findWall(s,climbing);
       if(wall)this.attach(wall);

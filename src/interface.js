@@ -15,6 +15,7 @@ const minor=(action,t)=>`<button class="minor" data-do="${action}">${t}</button>
 const line=(action,t,key)=>`<button class="lineBtn" data-do="${action}">${t}<span>${key}</span></button>`;
 const cmPerSecond=speed=>Math.round(speed*100);
 const optLabel={
+  disableClimbJump:'攀爬时禁用跳跃',
   touchSensX:'水平灵敏度',touchSensY:'垂直灵敏度',touchAccel:'转向加速',autoRun:'自动奔跑',leftJump:'左手跳跃键',haptics:'触感反馈',
   gyro:'陀螺仪转向',gyroSensX:'陀螺仪水平灵敏度',gyroSensY:'陀螺仪垂直灵敏度',
   sens:'视角灵敏度',fov:'垂直视野',motion:'镜头晃动',wallAlign:'跑墙视角回正',quality:'画质',crosshair:'圆点准星',speedometer:'速度表',speedBlur:'高速边缘特效',limbs:'第一人称动作',ghost:'个人最佳影子',invert:'反转纵向视角',volume:'音效音量',music:'音乐音量'
@@ -77,7 +78,7 @@ function touchSettings(s,supported){
     ${supported?toggle('haptics',s.haptics):''}
   </div>`;
 }
-const touchGuide=({touchMoveMode,touchWallMode,gyro})=>`<dl class="guide touchGuide">
+const touchGuide=({touchMoveMode,touchWallMode,gyro,disableClimbJump})=>`<dl class="guide touchGuide">
   ${touchMoveMode==='dpad'?`<dt>按住方向键</dt><dd>移动</dd>
   <dt>按住前后键再横滑</dt><dd>斜向移动</dd>`:
   `<dt>${touchMoveMode==='floating'?'左侧拖动':'推动摇杆'}</dt><dd>移动</dd>`}
@@ -88,7 +89,8 @@ const touchGuide=({touchMoveMode,touchWallMode,gyro})=>`<dl class="guide touchGu
   <dt>从滑铲划到跳跃</dt><dd>滑跳</dd>
   <dt>${touchWallMode==='classic'?'贴墙前进':'前进或向墙侧移'}</dt><dd>沿墙跑</dd>
   <dt>正对墙壁前进</dt><dd>攀爬</dd>
-  <dt>贴墙时点跳跃</dt><dd>蹬墙起跳</dd>
+  <dt>侧跑时点跳跃</dt><dd>蹬墙起跳</dd>
+  ${disableClimbJump?'':'<dt>攀爬时点跳跃</dt><dd>向后蹬离墙面</dd>'}
   <dt>回到检查点</dt><dd>保留进度，继续计时</dd>
   <dt>重开</dt><dd>从关卡起点重新开始</dd>
 </dl><p class="note">可以在游戏设置里开启自动奔跑或左手跳跃键。</p>
@@ -141,7 +143,8 @@ export function displayModal(page,type){
     </select></label>`+
       `<label class="setting"><span>画质</span><select name="quality">${qualityOptions(s.quality)}</select></label>`+
       (page.controls.touch?touchSettings(s,page.haptics.supported):range('sens',s.sens,.25,3,.05))+
-      toggle('wallAlign',s.wallAlign)+'<section id="climbSetting" aria-label="垂直攀爬触发角度"></section>'+
+      toggle('wallAlign',s.wallAlign)+toggle('disableClimbJump',s.disableClimbJump)+
+      '<section id="climbSetting" aria-label="垂直攀爬触发角度"></section>'+
       range('fov',s.fov,55,88,1,'°')+
       range('motion',s.motion,0,1,.05,'%')+range('volume',s.volume,0,1,.05,'%')+
       range('music',s.music,0,1,.05,'%')+

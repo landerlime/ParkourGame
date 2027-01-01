@@ -43,7 +43,7 @@ test('rebinding survives a reload and keeps both actions available on a conflict
   const {down,up,read}=keyboard(saved);
   down('ShiftLeft');
   const jump=read();
-  assert.ok(jump.jump&&jump.hold&&!jump.touchJump&&!jump.crouch);
+  assert.ok(jump.jump&&jump.hold&&!jump.crouch);
   up('ShiftLeft');
   down('Space');
   const slide=read();

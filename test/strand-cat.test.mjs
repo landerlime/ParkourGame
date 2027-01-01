@@ -191,7 +191,7 @@ test('the cat jump reaches the water from rest or the edge even with a drifting 
     for(let i=0;i<delay;i++)p.tick(movement);
     assert.ok(p.ground&&!p.falls&&!p.complete&&p.support===p.safe.body);
     const height=p.y;
-    p.tick({...movement,jump:true,touchJump:true});
+    p.tick({...movement,jump:true,disableClimbJump:true});
     assert.ok(!p.ground&&p.y>height&&p.vy>0);
     for(let i=0;i<130&&!p.complete;i++)p.tick({forward:.5,strafe:-.7});
     assert.ok(p.complete&&p.unranked&&!p.falls);
