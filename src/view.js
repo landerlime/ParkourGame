@@ -485,7 +485,7 @@ export class View {
   }
   resize(){
     const w=Math.max(2,viewport.width),h=Math.max(2,viewport.height);
-    const maxPixels=this.level<0?400000:[850000,1820000,3200000][this.level??1];
+    const maxPixels=this.level<0?400000:[850000,1750000,3200000][this.level??1];
     const ratio=Math.min(devicePixelRatio||1,Math.sqrt(maxPixels/(w*h)));
     this.ren.setDrawingBufferSize(w,h,ratio);
     this.un.height.value=h*ratio;
@@ -510,7 +510,7 @@ export class View {
     const changed=(level<0)!==(this.level<0);
     this.level=level;this.un.quality.value=level;
     // Changing the far plane doesn't require rebuilding the static meshes.
-    this.cam.far=level<0?tileRange:[1200,1500,1850][level??1];
+    this.cam.far=level<0?tileRange:[1000,1300,1850][level??1];
     this.fireworks?.quality(level);
     if(changed&&this.world)this.setRange(this.cam.position);
     this.resize();
